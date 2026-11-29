@@ -1,5 +1,6 @@
 package com.catco.app.ui
 
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -101,16 +102,22 @@ fun ParentPinDialog(
             }
         },
         confirmButton = {
+            val keyboard = LocalSoftwareKeyboardController.current
             Button(enabled = !busy && pin.length == 4 && (!setPin || pin == confirmation), onClick = {
                 busy = true
                 if (setPin) model.savePin(pin, changing) { success ->
                     busy = false
-                    if (success) onGranted()
+                    if (success) {
+                        keyboard?.hide()
+                        onGranted()
+                    }
                 } else model.unlockParent(pin) {
                     busy = false
                     result = it
-                    if (it == PinResult.OPEN) onGranted()
-                    else pin = ""
+                    if (it == PinResult.OPEN) {
+                        keyboard?.hide()
+                        onGranted()
+                    } else pin = ""
                 }
             }) { Text(if (setPin) ui("Сохранить", "Save") else ui("Открыть", "Unlock")) }
         },

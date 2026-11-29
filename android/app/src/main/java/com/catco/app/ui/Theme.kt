@@ -14,9 +14,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -39,7 +37,6 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -182,21 +179,6 @@ fun ToyIconButton(symbol: Symbol, label: String, onClick: () -> Unit, accent: Bo
 @Composable
 fun Art(resource: Int, modifier: Modifier = Modifier) {
     Image(painterResource(resource), contentDescription = null, modifier = modifier)
-}
-
-@Composable
-fun AtlasHeader(resource: Int, title: String, height: Int, onBack: (() -> Unit)? = null) {
-    val shape = RoundedCornerShape(20.dp)
-    Box(Modifier.fillMaxWidth().height(height.dp).clip(shape).border(1.dp, Brass, shape)) {
-        Image(painterResource(resource), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-            0f to Color.Transparent, 0.57f to Color.Transparent, 1f to Ink.copy(alpha = .95f))))
-        if (onBack != null) Box(Modifier.align(Alignment.TopStart).padding(8.dp)) {
-            ToyIconButton(Symbol.Back, ui("Назад", "Back"), onBack, accent = true)
-        }
-        Text(title, Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 10.dp),
-            style = MaterialTheme.typography.headlineLarge, color = Paper, textAlign = TextAlign.Center, maxLines = 2)
-    }
 }
 
 enum class Symbol(val path: String) {

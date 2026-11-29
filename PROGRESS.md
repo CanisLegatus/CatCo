@@ -128,3 +128,50 @@ gh release upload v0.2.0 -R CanisLegatus/CatCo CatCo-v0.2.0-arm64.apk
 gh api repos/CanisLegatus/CatCo/releases/462406951 --jq '.assets[] | {name, size, digest}'
 gh release view v0.2.0 -R CanisLegatus/CatCo --json isDraft,tagName,assets
 ```
+
+## v0.2 Academia · Графика CatCo Atlas
+
+- Переработаны главная, библиотека, общий, школьный и личный словари, а также меню практики. В Compose используются 38 отдельных WebP из шести референсов Genesis. Иллюстрации, обложки, плашки и орнамент взяты из исходных PNG. Названия, данные, состояния и кнопки отрисовываются приложением. [Происхождение ассетов и воспроизведение](docs/art/atlas.md)
+- Главная показывает фактические баланс, задания и прогресс. В плитке из концепта с костюмами доступен кошелёк Academia. Словари и практика используют существующие данные и сценарии v0.2. Изображения слов применяются только к соответствующим словам. Поиск, действия в списках, запуск карточек и PIN подключены к прежним обработчикам. Godot сохраняет сцену при навигации.
+- На Android 11 x86_64 проверены переходы на главной, баланс, обложки словарей, поиск `autumn`, открытие записи и фильтры личного словаря, запуск карточек и раскрытие перевода. В отдельном профиле создан родительский PIN, проверено отклонение неверного PIN и открытие школьного словаря. Из пустого состояния открываются форма добавления слова и системный выбор файла JSON.
+- Скриншоты шести экранов сверены с референсами при 320×640 dp. При 412×824 dp и масштабе шрифта 130% отдельно проверены главная, заголовки и навигация по словарям на английском, а также возврат на русский интерфейс. Сохранён лист сравнения в `android/app/build/outputs/atlas-review/reference-comparison.jpg`.
+- Собраны APK debug и unsigned ARM64 release. Прошли два JVM-теста, четыре инструментальных теста и `lintDebug` с 25 предупреждениями. Тест со 100 переключениями подтвердил сохранение экземпляров сцены и движка Godot. Физическое ARM64-устройство в этой проверке не участвовало.
+
+Среда — Arch Linux x86_64, OpenJDK 17.0.21.1, Gradle 8.10.2, Android SDK Platform 35 и Build Tools 35, Pillow 13.0.0, эмулятор 37.3.10.0 с AOSP API 30 x86_64, плотность 160 dpi.
+
+```bash
+python tools/build_atlas_art.py
+ANDROID_HOME=/opt/android-sdk ./gradlew --offline --max-workers=2 \
+  :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
+/opt/android-sdk/emulator/emulator @catco-api30 -read-only -no-window -no-audio \
+  -no-snapshot-save -gpu swiftshader_indirect
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+adb install -r android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb shell am instrument -w -r com.catco.app.test/androidx.test.runner.AndroidJUnitRunner
+adb shell am start -W -n com.catco.app/.MainActivity
+adb shell uiautomator dump /data/local/tmp/catco-check.xml
+adb exec-out screencap -p > screen-320.png
+adb shell wm size 412x824
+adb shell settings --user 0 put system font_scale 1.3
+adb exec-out screencap -p > screen-412.png
+adb shell wm size reset
+adb shell settings --user 0 delete system font_scale
+git diff --check
+```
+
+### Релиз v0.2.1
+
+- Собран APK `com.catco.app`, `versionCode=4`, `minSdk=30`, ARM64. Выполнены два JVM-теста FSRS. Подпись проверена, SHA-256 сертификата совпадает с APK v0.2.0. Также проверены выравнивание APK и контрольная сумма.
+- Среда быстрой сборки — Arch Linux x86_64, OpenJDK 17.0.21.1, Gradle 8.10.2, Android SDK Platform 35 и Build Tools 35. Проверки интерфейса описаны выше. В этой сборке повторно запущен только набор JVM-тестов.
+
+```bash
+ANDROID_HOME=/opt/android-sdk ./gradlew --offline --max-workers=2 :app:assembleRelease :app:testDebugUnitTest
+zipalign -f -P 16 4 app-release-unsigned.apk aligned.apk
+apksigner sign --ks "$CATCO_RELEASE_KEY" --ks-pass "file:$CATCO_RELEASE_PASSWORD_FILE" \
+  --v4-signing-enabled false --out CatCo-v0.2.1-arm64.apk aligned.apk
+apksigner verify --verbose --print-certs CatCo-v0.2.1-arm64.apk
+apksigner verify --print-certs CatCo-v0.2.0-arm64.apk
+zipalign -c -P 16 4 CatCo-v0.2.1-arm64.apk
+aapt dump badging CatCo-v0.2.1-arm64.apk
+sha256sum -c SHA256SUMS.txt
+```

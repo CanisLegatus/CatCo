@@ -3,15 +3,19 @@
 package com.catco.app.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
@@ -39,8 +43,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.catco.app.R
 import com.catco.app.data.AcademySettings
 import com.catco.app.learning.Academia
 import com.catco.app.learning.Question
@@ -98,7 +102,12 @@ fun StudyScreen(
         Shelf.TOPIC -> category != null
         else -> true
     }
-    LazyColumn(contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(11.dp)) {
+    val practiceMenu = pane == null
+    val pageBackground = if (practiceMenu) Modifier.background(atlasBackground)
+        else Modifier.background(Ink).statusBarsPadding().background(CanvasCream)
+    LazyColumn(Modifier.fillMaxSize().then(pageBackground),
+        contentPadding = if (practiceMenu) PaddingValues(bottom = 8.dp) else ScreenPadding,
+        verticalArrangement = Arrangement.spacedBy(if (practiceMenu) 6.dp else 11.dp)) {
         item {
             val title = when (pane) {
                 "lessons" -> ui("Уроки", "Lessons", "Lessons")
@@ -106,20 +115,38 @@ fun StudyScreen(
                 "errors" -> ui("Работа над ошибками", "Review mistakes")
                 else -> mode?.title() ?: ui("Практика", "Practice", "Practice")
             }
-            if (pane == null) AtlasHeader(R.drawable.atlas_practice, title, height = 152)
+            if (pane == null) ConceptHeader(AtlasCuts.practice, title)
             else PageTitle(title) { pane = null }
         }
         when (pane) {
             null -> {
                 item {
-                    Panel(Sage) {
-                        Text(ui("Интервальное повторение", "Spaced review"), style = MaterialTheme.typography.titleLarge)
-                        Text(if (due > 0) ui("Готово заданий: $due", "$due exercises due") else
-                            ui("На сейчас все повторения выполнены.", "You're caught up on reviews."))
-                        ToyButton(ui("Повторить", "Review"), { model.start(Shelf.DUE, StudyMode.REVIEW, null, 20) },
-                            enabled = due > 0)
+                    IllustratedTile(AtlasCuts.practiceReview, Modifier.padding(horizontal = 7.dp)) {
+                        Column(
+                            Modifier.align(Alignment.CenterEnd).fillMaxWidth(.57f).padding(end = 13.dp, top = 7.dp, bottom = 7.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Text(ui("Интервальное\nповторение", "Spaced review"),
+                                style = MaterialTheme.typography.titleLarge, fontSize = 18.sp, lineHeight = 19.sp)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                ToyIcon(Symbol.Paw, null, Modifier.size(13.dp), Plum)
+                                Text(ui("$due к повторению", "$due due"), style = MaterialTheme.typography.labelMedium)
+                            }
+                            ConceptAction(ui("Начать", "Start"), Modifier.fillMaxWidth(), primary = true,
+                                enabled = due > 0, arrow = true) {
+                                model.start(Shelf.DUE, StudyMode.REVIEW, null, 20)
+                            }
+                        }
                     }
                 }
+                listOf(StudyMode.FLASHCARDS, StudyMode.EN_RU, StudyMode.RU_EN, StudyMode.SPELLING)
+                    .forEachIndexed { index, option ->
+                        item {
+                            Box(Modifier.padding(horizontal = 7.dp)) {
+                                ConceptPracticeRow(option.title(), AtlasCuts.practiceModes[index]) { pane = option.name }
+                            }
+                        }
+                    }
                 if (errors.isNotEmpty() || policy.prioritiseSchool && schoolCount > 0) item {
                     val schoolIds = if (policy.prioritiseSchool) words.filter { it.school }.map { it.id }.toSet() else emptySet()
                     val suggestedErrors = if (schoolIds.isEmpty()) errors else errors.filter { it.entryId in schoolIds }
@@ -129,21 +156,20 @@ fun StudyScreen(
                         val topic = latest.topic.takeIf { it.isNotBlank() }?.let { topicTitle(it) }
                         listOfNotNull(topic, skill.title()).joinToString(" · ")
                     } else ui("Школьные слова", "School vocabulary")
-                    AtlasLink(ui("Рекомендация", "Recommended"), reason, Symbol.Repeat, Lilac) {
-                        if (latest != null) model.reviewErrors(suggestedErrors.filter {
-                            if (latest.topic.isNotBlank()) it.topic == latest.topic else it.skill == latest.skill
-                        }) else {
-                            shelfName = Shelf.SCHOOL.name
-                            pane = StudyMode.EN_RU.name
+                    Box(Modifier.padding(horizontal = 8.dp)) {
+                        AtlasLink(ui("Рекомендация", "Recommended"), reason, Symbol.Repeat, Lilac) {
+                            if (latest != null) model.reviewErrors(suggestedErrors.filter {
+                                if (latest.topic.isNotBlank()) it.topic == latest.topic else it.skill == latest.skill
+                            }) else {
+                                shelfName = Shelf.SCHOOL.name
+                                pane = StudyMode.EN_RU.name
+                            }
                         }
                     }
                 }
                 item { AtlasLink(ui("Уроки", "Lessons", "Lessons"), null, Symbol.Book) { pane = "lessons" } }
-                item { Text(ui("Словарная практика", "Vocabulary practice"), style = MaterialTheme.typography.titleLarge) }
-                listOf(StudyMode.FLASHCARDS, StudyMode.EN_RU, StudyMode.RU_EN, StudyMode.SPELLING).forEach { option ->
-                    item { AtlasLink(option.title(), null, Symbol.Book) { pane = option.name } }
-                }
-                item { Text(ui("Задания Academia", "Academia exercises"), style = MaterialTheme.typography.titleLarge) }
+                item { Text(ui("Задания Academia", "Academia exercises"), color = Paper,
+                    style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 12.dp)) }
                 listOf(StudyMode.LISTENING, StudyMode.DICTATION, StudyMode.RELATIONS, StudyMode.SENTENCE, StudyMode.EXAM)
                     .forEach { option ->
                         item {

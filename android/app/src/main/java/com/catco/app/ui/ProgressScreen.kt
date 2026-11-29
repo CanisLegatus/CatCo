@@ -29,12 +29,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.catco.app.R
 import com.catco.app.data.Attempt
 import com.catco.app.data.CoinTransaction
 import com.catco.app.learning.Skill
@@ -130,7 +130,7 @@ fun WalletScreen(transactions: List<CoinTransaction>, balance: Int?, onBack: () 
             RaisedTile(Modifier.fillMaxWidth(), color = Plum, base = Ink, highlight = Brass) {
                 Row(Modifier.fillMaxWidth().padding(18.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Art(R.drawable.toy_coin, Modifier.size(52.dp))
+                    ConceptArt(AtlasCuts.homeCoin, Modifier.size(52.dp).clip(RoundedCornerShape(50)))
                     Column {
                         Text(ui("Баланс кото-монет", "CatCoin balance"), color = Paper)
                         Text("${balance ?: "…"} CC", color = Paper, style = MaterialTheme.typography.headlineLarge)

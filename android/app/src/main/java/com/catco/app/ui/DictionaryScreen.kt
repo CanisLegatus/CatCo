@@ -6,20 +6,35 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -27,7 +42,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -35,6 +49,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,13 +60,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.catco.app.R
 import com.catco.app.data.WordDraft
 import com.catco.app.data.WordImport
 import com.catco.app.learning.Word
@@ -185,8 +205,8 @@ fun DictionaryScreen(
         return
     }
     if (shelf == Shelf.SCHOOL && !model.parentUnlocked) {
-        LazyColumn(contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(11.dp)) {
-            item { PageTitle(ui("Школьный словарь", "School dictionary")) { useShelf(null) } }
+        LazyColumn(Modifier.fillMaxSize().background(atlasBackground), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+            item { ConceptHeader(AtlasCuts.school, ui("Школьный словарь", "School dictionary")) { useShelf(null) } }
             item {
                 Panel {
                     Text(ui("Доступ защищён родительским PIN.", "Parent PIN required."))
@@ -203,49 +223,94 @@ fun DictionaryScreen(
         Shelf.SCHOOL -> ui("Школьный словарь", "School dictionary")
         else -> if (globalSearch) ui("Поиск", "Search") else ui("Словарь", "Dictionary", "Dictionary")
     }
-    LazyColumn(contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val originalHeader = when {
+        shelf == null -> AtlasCuts.library
+        shelf == Shelf.GENERAL -> AtlasCuts.words
+        shelf == Shelf.PERSONAL -> AtlasCuts.personal
+        shelf == Shelf.SCHOOL -> AtlasCuts.school
+        else -> null
+    }
+    val emptySchool = shelf == Shelf.SCHOOL && local.isEmpty()
+    val addLabel = if (shelf == Shelf.SCHOOL) ui("Добавить слово", "Add a word") else ui("Добавить", "Add")
+    val importLabel = ui("Импорт JSON", "Import JSON")
+    val importJson = {
+        schoolImport = shelf == Shelf.SCHOOL
+        import.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+    }
+    val showFilters = library || shelf == Shelf.GENERAL || globalSearch || local.isNotEmpty()
+    val listState = key(shelf) { rememberLazyListState() }
+    LazyColumn(
+        Modifier.fillMaxSize().background(atlasBackground).imePadding(),
+        state = listState,
+        contentPadding = PaddingValues(bottom = 9.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
         item {
-            if (library || shelf == Shelf.GENERAL && query.isBlank()) {
-                AtlasHeader(R.drawable.atlas_library, title, height = if (library) 154 else 115,
-                    onBack = if (library) null else ({ useShelf(null) }))
-            } else PageTitle(title) { useShelf(null) }
+            if (originalHeader != null) ConceptHeader(originalHeader, title,
+                onBack = if (library) null else ({ useShelf(null) }))
+            else ConceptTile(Modifier.fillMaxWidth()) { PageTitle(title) { useShelf(null) } }
         }
-        item {
-            OutlinedTextField(query, { query = it.take(150) }, Modifier.fillMaxWidth(), singleLine = true,
-                shape = RoundedCornerShape(21.dp),
-                leadingIcon = { ToyIcon(Symbol.Search, null, Modifier.size(23.dp), Plum) },
-                colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Paper,
-                    focusedContainerColor = Paper, unfocusedBorderColor = Line),
-                placeholder = { Text(ui("Найти слово", "Find a word", "Search")) })
+        if (!emptySchool) item {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 9.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                ConceptSearch(query, { query = it.take(150) }, ui("Найти слово", "Find a word", "Search"), Modifier.weight(1f))
+                if (showFilters && shelf != Shelf.SCHOOL) {
+                    val filterLabel = category ?: ui("Категории", "Categories")
+                    ConceptTile(Modifier.size(45.dp), radius = 20, onClick = { showCategories(true) }) {
+                        ToyIcon(Symbol.Book, filterLabel, Modifier.align(Alignment.Center).size(20.dp), Plum)
+                    }
+                }
+            }
         }
         if (library) {
             item {
-                ShelfCard(ui("Общий", "General"), ui("Словарь CatCo", "CatCo dictionary"),
-                    model.total?.toString() ?: "…", Plum, Symbol.Book) { useShelf(Shelf.GENERAL) }
+                ShelfCard(ui("Общий", "General"), ui("Основной словарь приложения", "CatCo dictionary"),
+                    model.total?.toString() ?: "…", 0) { useShelf(Shelf.GENERAL) }
             }
             item {
                 ShelfCard(ui("Школьный", "School"), ui("Слова и темы уроков", "Class vocabulary"),
-                    saved.count { it.school }.toString(), Color(0xFF64294F), Symbol.Lock) {
-                    requestUnlock { useShelf(Shelf.SCHOOL) }
-                }
+                    saved.count { it.school }.toString(), 1) { requestUnlock { useShelf(Shelf.SCHOOL) } }
             }
             item {
-                ShelfCard(ui("Мой", "Personal"), ui("Личные слова и подборки", "Saved words and collections"),
-                    saved.count { it.personal }.toString(), Color(0xFF926338), Symbol.Star) { useShelf(Shelf.PERSONAL) }
+                ShelfCard(ui("Мой", "Personal"), ui("Мой личный словарь и подборки", "Saved words and collections"),
+                    saved.count { it.personal }.toString(), 2) { useShelf(Shelf.PERSONAL) }
             }
         }
-        if (library || shelf == Shelf.GENERAL || globalSearch || local.isNotEmpty()) item {
-            TextButton(onClick = { showCategories(true) }) { Text(category ?: ui("Категории", "Categories")) }
+        if (library || shelf == Shelf.PERSONAL || shelf == Shelf.SCHOOL && !emptySchool) item {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                ConceptAction(addLabel, Modifier.weight(1f), AtlasCuts.add, onClick = { add = true })
+                ConceptAction(importLabel, Modifier.weight(1f), AtlasCuts.import, onClick = importJson)
+            }
         }
-        if (library || shelf == Shelf.PERSONAL || shelf == Shelf.SCHOOL) item {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { add = true }) {
-                    Text(if (shelf == Shelf.SCHOOL) ui("Добавить слово", "Add a word") else ui("Добавить", "Add"))
+        if (category != null || shelf == Shelf.SCHOOL) item {
+            ConceptTile(Modifier.fillMaxWidth().padding(horizontal = 8.dp), radius = 20) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    if (shelf == Shelf.SCHOOL) {
+                        ConceptAction(category ?: ui("Все темы", "All topics"), Modifier.weight(1f),
+                            onClick = { showCategories(true) })
+                        if (grade != null) ConceptAction(ui("$grade класс", "Year $grade"), Modifier.weight(1f)) {
+                            grade = null; unit = null; lesson = null
+                        }
+                    } else {
+                        ConceptAction(category.orEmpty(), Modifier.weight(1f), onClick = { showCategories(true) })
+                    }
+                    if (category != null) ConceptAction(ui("Сбросить", "Clear"), onClick = { category = null })
                 }
-                TextButton(onClick = {
-                    schoolImport = shelf == Shelf.SCHOOL
-                    import.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
-                }) { Text(ui("Импорт JSON", "Import JSON")) }
+            }
+        }
+        if (emptySchool) item {
+            ConceptTile(Modifier.fillMaxWidth().padding(horizontal = 8.dp), radius = 21) {
+                Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(7.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    ConceptArt(AtlasCuts.schoolEmpty, Modifier.fillMaxWidth().aspectRatio(AtlasCuts.schoolEmpty.aspect)
+                        .clip(RoundedCornerShape(14.dp)))
+                    Text(ui("Добавьте слова из урока", "Add words from a lesson"),
+                        style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+                    ToyIcon(Symbol.Paw, null, Modifier.size(16.dp), AtlasGold)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        ConceptAction(addLabel, Modifier.weight(1f), primary = true, onClick = { add = true })
+                        ConceptAction(importLabel, Modifier.weight(1f), AtlasCuts.import, onClick = importJson)
+                    }
+                }
             }
         }
         if (shelf == Shelf.SCHOOL && local.isNotEmpty()) item {
@@ -274,18 +339,17 @@ fun DictionaryScreen(
             }
         }
         if (shelf == Shelf.PERSONAL) item {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                listOf("all" to ui("Все", "All"), "learning" to ui("Изучается", "Learning"),
-                    "due" to ui("На повторение", "Due")).forEach { (filter, label) ->
-                    FilterChip(studyFilter == filter, { studyFilter = filter }, label = { Text(label) })
+            ConceptTile(Modifier.fillMaxWidth().padding(horizontal = 8.dp), radius = 22) {
+                Row(Modifier.fillMaxWidth().selectableGroup()) {
+                    AtlasSegment(ui("Все", "All"), studyFilter == "all", Modifier.weight(.75f)) { studyFilter = "all" }
+                    AtlasSegment(ui("Изучаются", "Learning"), studyFilter == "learning", Modifier.weight(1f)) { studyFilter = "learning" }
+                    AtlasSegment(ui("На повторение", "Due"), studyFilter == "due", Modifier.weight(1.25f)) { studyFilter = "due" }
                 }
             }
         }
-        if (!library && filtered.isEmpty()) item {
+        if (!library && !emptySchool && filtered.isEmpty()) item {
             Panel {
                 Text(when {
-                    shelf == Shelf.SCHOOL && local.isEmpty() ->
-                        ui("Добавьте слова из урока или импортируйте список.", "Add words from a lesson or import a list.")
                     shelf == Shelf.PERSONAL && local.isEmpty() ->
                         ui("Сохраните слова из общего словаря или добавьте свои.", "Save words from the general dictionary or add your own.")
                     browseBuiltIn && loadedPages == 0 -> ui("Загрузка словаря…", "Loading dictionary…")
@@ -299,33 +363,52 @@ fun DictionaryScreen(
             val personal = stored?.personal == true || entry.personal
             val mastered = learning.any { it.skill == "EN_RU" && it.firstCorrectAt != null } &&
                 learning.any { it.skill == "SPELLING" && it.spacedCorrectAt != null }
-            RaisedTile(Modifier.fillMaxWidth(), radius = 14) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 3.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ToyIcon(Symbol.Book, null, Modifier.size(23.dp), Plum)
-                    Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
+            val compactList = shelf == Shelf.GENERAL || globalSearch
+            ConceptTile(Modifier.fillMaxWidth().padding(horizontal = 8.dp), radius = 15) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f).heightIn(min = if (compactList) 44.dp else 51.dp)
                         .clickable(role = Role.Button) { model.open(entry) }
-                        .padding(horizontal = 6.dp, vertical = 6.dp)) {
-                        Text(entry.word, style = MaterialTheme.typography.titleLarge)
-                        val meta = listOf(entry.ipa, partOfSpeech(entry.pos)).filter { it.isNotBlank() }.joinToString(" · ")
-                        if (meta.isNotEmpty()) Text(meta, color = Muted, style = MaterialTheme.typography.bodySmall)
-                        Text(entry.translations.firstOrNull().orEmpty(), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        if (learning.isNotEmpty()) Text(when {
+                        .padding(horizontal = 3.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        val icon = if (compactList) dictionaryIcon(entry) else null
+                        if (icon != null) ConceptArt(icon, Modifier.size(27.dp, 24.dp), fit = true)
+                        else Box(Modifier.size(if (compactList) 24.dp else 32.dp, 28.dp), contentAlignment = Alignment.Center) {
+                            ToyIcon(Symbol.Book, null, Modifier.size(24.dp), Plum)
+                        }
+                        if (!compactList) Box(Modifier.width(1.dp).height(29.dp).background(AtlasGold))
+                        val state = when {
                             mastered -> ui("Освоено", "Mastered")
                             learning.any { it.dueAt <= now } -> ui("К повторению", "Due")
-                            else -> ui("Изучается", "Learning")
-                        }, color = Color(0xFF315623), style = MaterialTheme.typography.labelMedium)
+                            learning.isNotEmpty() -> ui("Изучается", "Learning")
+                            compactList -> partOfSpeech(entry.pos)
+                            else -> ""
+                        }
+                        if (compactList && entry.word.length <= 14) {
+                            Column(Modifier.weight(1f)) {
+                                DictionaryTerm(entry.word, compact = true)
+                                if (entry.ipa.isNotBlank()) Text(entry.ipa, color = Muted,
+                                    style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Column(Modifier.weight(1.25f)) { DictionaryMeaning(entry, state) }
+                        } else {
+                            Column(Modifier.weight(1f)) {
+                                DictionaryTerm(entry.word, compact = compactList)
+                                DictionaryMeaning(entry, state)
+                            }
+                        }
                     }
-                    if (pronounce != null) ToyIconButton(Symbol.Speaker, ui("Произнести ${entry.word}", "Pronounce ${entry.word}"),
-                        { pronounce(entry.word) })
-                    ToyIconButton(Symbol.Star, if (personal) ui("Убрать из моего словаря", "Remove from my dictionary")
-                        else ui("В мой словарь", "Save to my dictionary"),
-                        { model.setPersonal(entry, !personal) }, accent = personal)
+                    if (pronounce != null) WordAction(AtlasCuts.personalVoice,
+                        ui("Произнести ${entry.word}", "Pronounce ${entry.word}")) { pronounce(entry.word) }
+                    WordAction(AtlasCuts.personalStar, if (personal) ui("Убрать из моего словаря", "Remove from my dictionary")
+                        else ui("В мой словарь", "Save to my dictionary"), personal) { model.setPersonal(entry, !personal) }
                 }
             }
         }
         if (browseBuiltIn && more) item {
-            TextButton(onClick = { pages++ }, enabled = pages == loadedPages) { Text(ui("Показать ещё", "Show more")) }
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                ConceptAction(ui("Показать ещё", "Show more"), enabled = pages == loadedPages,
+                    arrow = true, onClick = { pages++ })
+            }
         }
     }
     if (add) AddWordDialog(initialSchool = shelf == Shelf.SCHOOL, canManageSchool = model.parentUnlocked,
@@ -341,29 +424,90 @@ fun DictionaryScreen(
 }
 
 @Composable
+private fun DictionaryTerm(word: String, compact: Boolean) {
+    val style = MaterialTheme.typography.titleLarge
+    Text(word, maxLines = 2, overflow = TextOverflow.Ellipsis,
+        style = if (compact) style.copy(fontSize = 14.sp, lineHeight = 16.sp) else style)
+}
+
+@Composable
+private fun DictionaryMeaning(entry: Word, state: String) {
+    Text(entry.translations.firstOrNull().orEmpty(), maxLines = 2, overflow = TextOverflow.Ellipsis,
+        style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp))
+    if (state.isNotEmpty()) Text(state, color = Color(0xFF315623), style = MaterialTheme.typography.labelMedium)
+}
+
+@Composable
 private fun partOfSpeech(value: String): String = when (value) {
     "noun" -> ui("сущ.", "noun")
     "verb" -> ui("гл.", "verb")
     "adj", "adjective" -> ui("прил.", "adj.")
     "adv", "adverb" -> ui("нареч.", "adv.")
+    "phrase" -> ui("выражение", "phrase")
     else -> value
 }
 
 @Composable
-private fun ShelfCard(title: String, description: String, count: String, cover: Color, symbol: Symbol, open: () -> Unit) {
-    RaisedTile(Modifier.fillMaxWidth(), radius = 18, onClick = open) {
-        Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(11.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            RaisedTile(Modifier.size(67.dp, 66.dp), color = cover, base = Ink, highlight = Brass, radius = 9) {
-                ToyIcon(symbol, null, Modifier.align(Alignment.Center).size(30.dp), Paper)
+private fun ShelfCard(title: String, description: String, count: String, index: Int, open: () -> Unit) {
+    IllustratedTile(AtlasCuts.shelfCovers[index], Modifier.padding(horizontal = 8.dp), onClick = open) {
+        val titleWidth = maxWidth * .45f
+        Column(
+            Modifier.align(Alignment.CenterStart).padding(start = maxWidth * .462f, end = maxWidth * .085f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            AtlasInscription(title, titleWidth, 23f)
+            Text(description, color = Ink, style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp, lineHeight = 12.sp),
+                modifier = Modifier.padding(end = 9.dp))
+            Row(Modifier.padding(top = 2.dp).background(Color(0xFFFFE1BC), RoundedCornerShape(9.dp))
+                .padding(horizontal = 6.dp, vertical = 1.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                ToyIcon(Symbol.Book, null, Modifier.size(12.dp), Plum)
+                Text(count, style = MaterialTheme.typography.labelMedium)
             }
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.headlineMedium)
-                Text(description, color = Muted, style = MaterialTheme.typography.bodySmall)
-                Text(ui("$count слов", "$count words"), style = MaterialTheme.typography.labelMedium)
-            }
-            ToyIcon(Symbol.Chevron, null, Modifier.size(22.dp), Plum)
         }
+    }
+}
+
+@Composable
+private fun ConceptSearch(value: String, onChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier) {
+    val focus = LocalFocusManager.current
+    ConceptTile(modifier, radius = 23) {
+        BasicTextField(
+            value, onChange, Modifier.fillMaxWidth().heightIn(min = 42.dp),
+            singleLine = true, textStyle = MaterialTheme.typography.bodyMedium.copy(color = Ink),
+            cursorBrush = SolidColor(Plum), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+            decorationBox = { input ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    ToyIcon(Symbol.Search, null, Modifier.size(20.dp), Plum)
+                    Box(Modifier.weight(1f)) {
+                        if (value.isBlank()) Text(placeholder, color = Muted, style = MaterialTheme.typography.bodyMedium)
+                        input()
+                    }
+                }
+            },
+        )
+    }
+}
+
+private fun dictionaryIcon(word: Word): ConceptCrop? {
+    val pictured = listOf("abandon", "ability", "absent", "accept", "accident", "adventure", "answer", "autumn", "bookcase", "brave")
+    val matched = pictured.indexOf(word.word.lowercase())
+    if (matched >= 0) return AtlasCuts.wordArt[matched]
+    return null
+}
+
+@Composable
+private fun WordAction(art: ConceptCrop, label: String, selected: Boolean = false, onClick: () -> Unit) {
+    val shape = CircleShape
+    Box(Modifier.size(44.dp).clip(shape).clickable(role = Role.Button, onClick = onClick)
+        .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+        if (selected) {
+            Box(Modifier.size(31.dp).background(Plum, shape), contentAlignment = Alignment.Center) {
+                ToyIcon(Symbol.Star, null, Modifier.size(19.dp), Paper)
+            }
+        } else ConceptArt(art, Modifier.size(31.dp).clip(shape))
     }
 }
 
