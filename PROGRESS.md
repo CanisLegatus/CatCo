@@ -103,6 +103,9 @@ adb shell am instrument -w -r com.catco.app.test/androidx.test.runner.AndroidJUn
 - При обновлении на Android 11 сравнили строки прежних таблиц `SavedWord`, `CardState`, `Attempt`, `CoinTransaction`, `PlayerSettings` и `WorldVisit`. Миграция Room с версии 2 на 3 сохранила данные.
 - Прошли два теста JUnit и три инструментальных теста `DataIntegrationTest`. Они проверили словарь, импорт, замену снимка базы, защиту от повторного начисления и миграцию с первой схемы.
 - На эмуляторе `catco-api30` с включённым авиарежимом создан PIN, открыт школьный словарь и пройдены первые шаги урока со встроенным звуком.
+- В авиарежиме запущено воспроизведение диктанта. Ошибочный ответ сохранился в истории навыка, переключение языка обновило настройки, неверный PIN отклонён.
+- Системный возврат проверен из занятия и экрана мира. Лог `CatCoWorld` подтвердил один экземпляр сцены при входе и выходе.
+- APK `com.catco.app` имеет `versionCode=3`, `minSdk=30`, ABI ARM64 и размер 104 957 865 байт. `apksigner verify --verbose --print-certs` и `zipalign -c -P 16 4` прошли. Сертификат совпал с сертификатом опубликованного APK v0.1.1 в блоке подписи. Проверены SHA-256 APK и встроенного словаря, наличие 24 MP3 и библиотеки Godot для ARM64.
 
 Среда — Linux x86_64, OpenJDK 17.0.21.1, Gradle 8.10.2, Android SDK Platform и Build Tools 35, эмулятор Android 11 x86_64.
 
@@ -114,4 +117,14 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 adb install -r android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb shell am instrument -w -r -e class com.catco.app.DataIntegrationTest \
   com.catco.app.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+### Публикация APK
+
+Подписанный APK и `SHA256SUMS.txt` опубликованы в [GitHub Releases](https://github.com/CanisLegatus/CatCo/releases/tag/v0.2.0). Сверили размер файла и SHA-256 загруженного APK по полю `digest` GitHub. Релиз привязан к тегу `v0.2.0`.
+
+```bash
+gh release upload v0.2.0 -R CanisLegatus/CatCo CatCo-v0.2.0-arm64.apk
+gh api repos/CanisLegatus/CatCo/releases/462406951 --jq '.assets[] | {name, size, digest}'
+gh release view v0.2.0 -R CanisLegatus/CatCo --json isDraft,tagName,assets
 ```
