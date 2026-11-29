@@ -15,7 +15,12 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
-        ndk { abiFilters += setOf("arm64-v8a", "x86_64") }
+        ndk { abiFilters += "arm64-v8a" }
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    buildTypes {
+        debug { ndk { abiFilters += "x86_64" } }
     }
 
     buildFeatures { compose = true }
@@ -48,5 +53,9 @@ dependencies {
     implementation("androidx.room:room-ktx:2.7.2")
     implementation("org.godotengine:godot:4.5.1.stable")
     ksp("androidx.room:room-compiler:2.7.2")
+    androidTestImplementation(platform("androidx.compose:compose-bom:2025.02.00"))
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
     testImplementation("junit:junit:4.13.2")
 }

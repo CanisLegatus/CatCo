@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<lint>
+    <!-- Godot includes a Play expansion downloader. CatCo supplies its assets in the APK. -->
+    <issue id="NotificationPermission">
+        <ignore regexp="com\.google\.android\.vending\.expansion\.downloader\.SystemFacade" />
+    </issue>
+</lint>

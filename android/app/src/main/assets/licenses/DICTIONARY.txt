@@ -1,0 +1,12 @@
+CatCo dictionary data
+
+Russian translations and topics: Russian Wiktionary contributors.
+Additional British pronunciations: English Wiktionary contributors.
+Extracted by Wiktextract and distributed via Kaikki.org.
+Transformed by the CatCo dictionary build (filtered, normalised and indexed).
+Per-entry credit and source URLs are available on each dictionary card and in the SQLite seed.
+
+Dictionary material is provided under Creative Commons Attribution-ShareAlike 4.0 International.
+https://creativecommons.org/licenses/by-sa/4.0/
+https://kaikki.org/ruwiktionary/rawdata.html
+https://kaikki.org/dictionary/English/

@@ -5,29 +5,16 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import androidx.activity.compose.BackHandler
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.fragment.app.FragmentContainerView
 import androidx.lifecycle.lifecycleScope
-import androidx.room.Room
-import com.catco.app.data.PlayerDatabase
-import com.catco.app.data.WorldVisit
+import androidx.lifecycle.ViewModelProvider
+import com.catco.app.data.CatCoRepository
+import com.catco.app.ui.CatCoApp
+import com.catco.app.ui.CatCoModel
 import com.catco.app.world.WorldBridge
 import kotlinx.coroutines.launch
 import org.godotengine.godot.Godot
@@ -36,43 +23,27 @@ import org.godotengine.godot.GodotHost
 import org.godotengine.godot.plugin.GodotPlugin
 
 class MainActivity : FragmentActivity(), GodotHost {
-    private val player by lazy {
-        Room.databaseBuilder(applicationContext, PlayerDatabase::class.java, "player.db").build()
+    private val model by lazy {
+        ViewModelProvider(this, object : ViewModelProvider.Factory {
+            override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T =
+                modelClass.cast(CatCoModel(CatCoRepository.create(applicationContext)))!!
+        })[CatCoModel::class.java]
     }
     private var worldFragment: GodotFragment? = null
     private var bridge: WorldBridge? = null
-    private var sceneInstance: String? = null
+    internal var sceneInstance: String? = null
+        private set
     private var sequence = 0
     private var requestedAt = 0L
     private val worldSelected = mutableStateOf(false)
-    private val worldRendered = mutableStateOf(false)
+    internal val worldRendered = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val container = FragmentContainerView(this).apply { id = R.id.world_container }
         val compose = ComposeView(this).apply {
-            setContent {
-                MaterialTheme {
-                    val inWorld = worldSelected.value
-                    BackHandler(inWorld) { showWorld(false) }
-                    Surface(
-                        modifier = Modifier.fillMaxSize(),
-                        color = if (inWorld && worldRendered.value) Color.Transparent else Color(0xFFFBF6EF),
-                    ) {
-                        Column(
-                            modifier = Modifier.systemBarsPadding().padding(24.dp),
-                            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Text(if (inWorld) "Кошачий мир в разработке" else "CatCo")
-                            Button(onClick = { showWorld(!inWorld) }) {
-                                Text(if (inWorld) "На главную" else "Кошачий мир")
-                            }
-                        }
-                    }
-                }
-            }
+            setContent { CatCoApp(model, worldRendered.value, ::showWorld) }
         }
         val match = ViewGroup.LayoutParams.MATCH_PARENT
         setContentView(FrameLayout(this).apply {
@@ -97,7 +68,6 @@ class MainActivity : FragmentActivity(), GodotHost {
 
     private fun showWorld(shown: Boolean) {
         worldSelected.value = shown
-        if (!shown) worldRendered.value = false
         sendVisibility()
     }
 
@@ -119,7 +89,7 @@ class MainActivity : FragmentActivity(), GodotHost {
         val elapsed = SystemClock.elapsedRealtime() - requestedAt
         Log.i(TAG, "world applied instance=$instance request=$request shown=$shown elapsedMs=$elapsed")
         if (shown) lifecycleScope.launch {
-            player.player().recordVisit(WorldVisit(lastOpenedAt = System.currentTimeMillis()))
+            model.repository.recordVisit()
             Log.i(TAG, "world visit saved")
         }
     }

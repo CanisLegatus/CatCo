@@ -8,3 +8,5 @@ local.properties
 **/.godot/
 __pycache__/
 data/sources/
+
+.kotlin/

@@ -22,11 +22,11 @@ class WorldBridge(
 
     @UsedByGodot
     fun worldReady(instance: String) {
-        runOnUiThread { ready(instance) }
+        runOnHostThread { ready(instance) }
     }
 
     @UsedByGodot
     fun worldVisibilityApplied(instance: String, sequence: Int, shown: Boolean) {
-        runOnUiThread { applied(instance, sequence, shown) }
+        runOnHostThread { applied(instance, sequence, shown) }
     }
 }
