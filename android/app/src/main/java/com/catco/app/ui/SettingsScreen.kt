@@ -1,20 +1,15 @@
 package com.catco.app.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -29,91 +24,81 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.catco.app.BuildConfig
-import com.catco.app.R
 import com.catco.app.data.PlayerSettings
 
-private enum class SettingsInfo(val title: String) {
-    SOURCES("Источники словаря"), ABOUT("О приложении"), PRIVACY("Конфиденциальность"),
+private enum class Info(val ru: String, val en: String) {
+    SOURCES("Источники словаря", "Dictionary sources"),
+    ABOUT("О приложении", "About"),
+    PRIVACY("Конфиденциальность", "Privacy"),
 }
 
 @Composable
-fun SettingsScreen(settings: PlayerSettings, available: Boolean, toggleVoice: (Boolean) -> Unit, onBack: () -> Unit) {
-    var info by rememberSaveable { mutableStateOf<SettingsInfo?>(null) }
-    LazyColumn(contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(13.dp)) {
-        item { PageTitle("Настройки", onBack) }
-        item { Art(R.drawable.toy_tutor, Modifier.fillMaxWidth().heightIn(max = 150.dp)) }
+fun SettingsScreen(
+    settings: PlayerSettings,
+    available: Boolean,
+    toggleVoice: (Boolean) -> Unit,
+    currentLanguage: UiLanguage,
+    changeLanguage: (UiLanguage) -> Unit,
+    openParent: () -> Unit,
+    onBack: () -> Unit,
+) {
+    var info by rememberSaveable { mutableStateOf<Info?>(null) }
+    LazyColumn(contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(11.dp)) {
+        item { PageTitle(ui("Настройки", "Settings", "Settings"), onBack) }
         item {
-            SettingsGroup("Обучение") {
-                SettingsRow(Symbol.Speaker, "Британский голос",
-                    modifier = Modifier.toggleable(settings.voice, role = Role.Switch, onValueChange = toggleVoice)) {
-                    Switch(settings.voice, onCheckedChange = null)
+            Panel {
+                Text(ui("Язык интерфейса", "Interface language"), style = MaterialTheme.typography.titleLarge)
+                Column(Modifier.selectableGroup()) {
+                    UiLanguage.entries.forEach { language ->
+                        val chosen = language == currentLanguage
+                        Row(Modifier.fillMaxWidth().selectable(chosen, role = Role.RadioButton) { changeLanguage(language) },
+                            verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(chosen, onClick = { changeLanguage(language) })
+                            Text(language.title)
+                        }
+                    }
                 }
-                HorizontalDivider(color = Line)
-                SettingsRow(Symbol.Download, "Офлайн-озвучка",
-                    detail = if (available) "Доступна" else
-                        "Установите офлайн-голос English (United Kingdom) в настройках синтеза речи Android.")
-                HorizontalDivider(color = Line)
-                SettingsLink(Symbol.Book, SettingsInfo.SOURCES) { info = it }
             }
         }
         item {
-            SettingsGroup("О приложении") {
-                SettingsLink(Symbol.Info, SettingsInfo.ABOUT) { info = it }
-                HorizontalDivider(color = Line)
-                SettingsLink(Symbol.Shield, SettingsInfo.PRIVACY) { info = it }
+            Panel {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(ui("Британский голос в словаре", "British dictionary voice"), Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleMedium)
+                    Switch(settings.voice, onCheckedChange = toggleVoice)
+                }
+                if (!available) Text(ui("Для озвучки словаря скачайте голос English (United Kingdom) в настройках Android.",
+                    "Download an offline English (United Kingdom) voice in Android settings for dictionary audio."), color = Muted)
+                Text(ui("Звук в уроках и диктантах включён в приложение.", "Lesson and dictation audio is bundled."), color = Muted)
             }
         }
+        item { AtlasLink(ui("Родительский режим", "Parent mode"), null, Symbol.Lock, Lilac, openParent) }
+        item { AtlasLink(ui(Info.SOURCES.ru, Info.SOURCES.en), null, Symbol.Book) { info = Info.SOURCES } }
+        item { AtlasLink(ui(Info.ABOUT.ru, Info.ABOUT.en), null, Symbol.Info) { info = Info.ABOUT } }
+        item { AtlasLink(ui(Info.PRIVACY.ru, Info.PRIVACY.en), null, Symbol.Shield) { info = Info.PRIVACY } }
     }
     info?.let { detail ->
         val uri = LocalUriHandler.current
         AlertDialog(
             onDismissRequest = { info = null },
-            title = { Text(detail.title) },
+            title = { Text(ui(detail.ru, detail.en)) },
             text = {
                 Column {
                     when (detail) {
-                        SettingsInfo.SOURCES -> {
-                            Text("Словарные материалы — Wiktionary / Kaikki, CC BY-SA 4.0.")
-                            TextButton({ uri.openUri("https://kaikki.org/ruwiktionary/") }) { Text("Открыть Kaikki") }
+                        Info.SOURCES -> {
+                            Text(ui("Словарные материалы — Wiktionary / Kaikki, CC BY-SA 4.0.",
+                                "Dictionary materials come from Wiktionary / Kaikki, CC BY-SA 4.0."))
+                            TextButton({ uri.openUri("https://kaikki.org/ruwiktionary/") }) {
+                                Text(ui("Открыть Kaikki", "Open Kaikki"))
+                            }
                         }
-                        SettingsInfo.ABOUT -> Text("CatCo Genesis · ${BuildConfig.VERSION_NAME}\nАнглийская лексика и интервальные повторения.")
-                        SettingsInfo.PRIVACY -> Text("Словари, ответы и баланс хранятся на устройстве. Для произношения используется установленный в Android офлайн-голос.")
+                        Info.ABOUT -> Text("CatCo Academia · ${BuildConfig.VERSION_NAME}")
+                        Info.PRIVACY -> Text(ui("Словари, ответы и баланс хранятся на устройстве.",
+                            "Your saved words, answers and balance stay on this device."))
                     }
                 }
             },
-            confirmButton = { TextButton({ info = null }) { Text("Готово") } },
+            confirmButton = { TextButton({ info = null }) { Text(ui("Готово", "Done")) } },
         )
-    }
-}
-
-@Composable
-private fun SettingsGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
-    RaisedTile(Modifier.fillMaxWidth()) {
-        Column {
-            Text(title, Modifier.fillMaxWidth().background(Lilac).padding(horizontal = 14.dp, vertical = 7.dp),
-                style = MaterialTheme.typography.titleLarge)
-            content()
-        }
-    }
-}
-
-@Composable
-private fun SettingsRow(symbol: Symbol, label: String, modifier: Modifier = Modifier, detail: String? = null,
-                        trailing: @Composable () -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().then(modifier).heightIn(min = 49.dp).padding(horizontal = 12.dp, vertical = 5.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        ToyIcon(symbol, null, Modifier.size(23.dp), Plum)
-        Column(Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.titleMedium)
-            if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = Muted)
-        }
-        trailing()
-    }
-}
-
-@Composable
-private fun SettingsLink(symbol: Symbol, info: SettingsInfo, onClick: (SettingsInfo) -> Unit) {
-    SettingsRow(symbol, info.title, Modifier.clickable(role = Role.Button) { onClick(info) }) {
-        ToyIcon(Symbol.Chevron, null, Modifier.size(18.dp), Plum)
     }
 }

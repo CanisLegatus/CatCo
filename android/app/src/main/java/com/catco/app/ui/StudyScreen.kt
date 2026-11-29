@@ -3,22 +3,20 @@
 package com.catco.app.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -33,19 +31,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.ui.semantics.progressBarRangeInfo
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.catco.app.R
+import com.catco.app.data.AcademySettings
+import com.catco.app.learning.Academia
 import com.catco.app.learning.Question
 import com.catco.app.learning.Skill
 import com.catco.app.learning.Word
@@ -55,27 +52,33 @@ fun StudyScreen(
     model: CatCoModel,
     due: Int,
     words: List<Word>,
+    balance: Int?,
+    policy: AcademySettings,
     pronounce: ((String) -> Unit)?,
+    play: (String, Boolean) -> Unit,
     categoriesVisible: Boolean,
     showCategories: (Boolean) -> Unit,
     openDictionary: () -> Unit,
 ) {
     val session = model.session
-    BackHandler(session != null && !categoriesVisible) { model.exitSession() }
-    if (session != null) {
-        SessionPage(session, model, pronounce)
-        return
-    }
-    var shelfName by rememberSaveable { mutableStateOf(Shelf.PERSONAL.name) }
-    var modeName by rememberSaveable { mutableStateOf(StudyMode.FLASHCARDS.name) }
+    var pane by rememberSaveable { mutableStateOf<String?>(null) }
+    var shelfName by rememberSaveable { mutableStateOf(Shelf.GENERAL.name) }
     var category by rememberSaveable { mutableStateOf<String?>(null) }
+    var count by rememberSaveable { mutableStateOf(10) }
     val shelf = Shelf.valueOf(shelfName)
-    val mode = StudyMode.valueOf(modeName)
-    val poolSize = when (shelf) {
-        Shelf.PERSONAL -> words.count { it.personal }
-        Shelf.SCHOOL -> words.count { it.school }
-        Shelf.TOPIC -> if (category != null) 1 else 0
-        else -> 0
+    val mode = StudyMode.entries.firstOrNull { it.name == pane }
+    val errors by model.repository.outstandingErrors.collectAsStateWithLifecycle(emptyList())
+    val lessonCounts by model.repository.lessonCounts.collectAsStateWithLifecycle(emptyList())
+    BackHandler((session != null || pane != null || categoriesVisible)) {
+        when {
+            categoriesVisible -> showCategories(false)
+            session != null -> model.exitSession()
+            else -> pane = null
+        }
+    }
+    if (session != null) {
+        SessionPage(session, model, balance, pronounce, play)
+        return
     }
     if (categoriesVisible) {
         val builtIn = remember(model.categories) { model.categories.associate { it.category to it.total } }
@@ -88,215 +91,344 @@ fun StudyScreen(
         }
         return
     }
-    LazyColumn(contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item { PageTitle("Практика") }
+    val schoolCount = words.count { it.school }
+    val available = when (shelf) {
+        Shelf.PERSONAL -> words.any { it.personal }
+        Shelf.SCHOOL -> schoolCount > 0
+        Shelf.TOPIC -> category != null
+        else -> true
+    }
+    LazyColumn(contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(11.dp)) {
         item {
-            Panel(Sage) {
-                Text("Интервальное повторение", style = MaterialTheme.typography.titleLarge)
-                Text(if (due > 0) "Готово заданий: $due" else "На сейчас все повторения выполнены.")
-                ToyButton("Повторить", { model.start(Shelf.DUE, StudyMode.REVIEW, null) }, enabled = due > 0)
+            val title = when (pane) {
+                "lessons" -> ui("Уроки", "Lessons", "Lessons")
+                "grammar" -> ui("Грамматика", "Grammar", "Grammar")
+                "errors" -> ui("Работа над ошибками", "Review mistakes")
+                else -> mode?.title() ?: ui("Практика", "Practice", "Practice")
             }
+            if (pane == null) AtlasHeader(R.drawable.atlas_practice, title, height = 152)
+            else PageTitle(title) { pane = null }
         }
-        item {
-            Panel {
-                Text("Подборка", style = MaterialTheme.typography.titleLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(Shelf.PERSONAL, Shelf.SCHOOL, Shelf.TOPIC).forEach { option ->
-                        FilterChip(shelf == option, onClick = {
-                            shelfName = option.name
-                            if (option == Shelf.TOPIC && category == null) showCategories(true)
-                        }, label = { Text(option.title) })
+        when (pane) {
+            null -> {
+                item {
+                    Panel(Sage) {
+                        Text(ui("Интервальное повторение", "Spaced review"), style = MaterialTheme.typography.titleLarge)
+                        Text(if (due > 0) ui("Готово заданий: $due", "$due exercises due") else
+                            ui("На сейчас все повторения выполнены.", "You're caught up on reviews."))
+                        ToyButton(ui("Повторить", "Review"), { model.start(Shelf.DUE, StudyMode.REVIEW, null, 20) },
+                            enabled = due > 0)
                     }
                 }
-                if (shelf == Shelf.TOPIC) {
-                    TextButton(onClick = { showCategories(true) }) { Text(category ?: "Выбрать тему") }
-                } else if (poolSize == 0) {
-                    Text("Сохраните слова в этой подборке, чтобы начать.")
-                    TextButton(openDictionary) { Text("Открыть словарь") }
-                }
-            }
-        }
-        item {
-            Panel {
-                Text("Режим", style = MaterialTheme.typography.titleLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    StudyMode.entries.filter { it != StudyMode.REVIEW }.forEach { option ->
-                        FilterChip(mode == option, { modeName = option.name }, label = { Text(option.title) })
+                if (errors.isNotEmpty() || policy.prioritiseSchool && schoolCount > 0) item {
+                    val schoolIds = if (policy.prioritiseSchool) words.filter { it.school }.map { it.id }.toSet() else emptySet()
+                    val suggestedErrors = if (schoolIds.isEmpty()) errors else errors.filter { it.entryId in schoolIds }
+                    val latest = suggestedErrors.firstOrNull()
+                    val skill = Skill.entries.firstOrNull { it.name == latest?.skill }
+                    val reason = if (latest != null && skill != null) {
+                        val topic = latest.topic.takeIf { it.isNotBlank() }?.let { topicTitle(it) }
+                        listOfNotNull(topic, skill.title()).joinToString(" · ")
+                    } else ui("Школьные слова", "School vocabulary")
+                    AtlasLink(ui("Рекомендация", "Recommended"), reason, Symbol.Repeat, Lilac) {
+                        if (latest != null) model.reviewErrors(suggestedErrors.filter {
+                            if (latest.topic.isNotBlank()) it.topic == latest.topic else it.skill == latest.skill
+                        }) else {
+                            shelfName = Shelf.SCHOOL.name
+                            pane = StudyMode.EN_RU.name
+                        }
                     }
                 }
-                ToyButton("Начать", { model.start(shelf, mode, category) }, enabled = poolSize > 0, arrow = true)
+                item { AtlasLink(ui("Уроки", "Lessons", "Lessons"), null, Symbol.Book) { pane = "lessons" } }
+                item { Text(ui("Словарная практика", "Vocabulary practice"), style = MaterialTheme.typography.titleLarge) }
+                listOf(StudyMode.FLASHCARDS, StudyMode.EN_RU, StudyMode.RU_EN, StudyMode.SPELLING).forEach { option ->
+                    item { AtlasLink(option.title(), null, Symbol.Book) { pane = option.name } }
+                }
+                item { Text(ui("Задания Academia", "Academia exercises"), style = MaterialTheme.typography.titleLarge) }
+                listOf(StudyMode.LISTENING, StudyMode.DICTATION, StudyMode.RELATIONS, StudyMode.SENTENCE, StudyMode.EXAM)
+                    .forEach { option ->
+                        item {
+                            val symbol = if (option == StudyMode.LISTENING || option == StudyMode.DICTATION)
+                                Symbol.Speaker else Symbol.Practice
+                            AtlasLink(option.title(), null, symbol) { pane = option.name }
+                        }
+                    }
+                item { AtlasLink(ui("Грамматика", "Grammar"), null, Symbol.Book) { pane = "grammar" } }
+                item { AtlasLink(ui("Работа над ошибками", "Review mistakes"), "${errors.size}", Symbol.Repeat) { pane = "errors" } }
+            }
+            "lessons" -> Academia.lessons.forEach { lesson ->
+                item {
+                    val recalled = lessonCounts.firstOrNull { it.topic == lesson.id }?.correct ?: 0
+                    val count = lesson.words.size
+                    val status = if (recalled == 0) ui("$count слова и проверка", "$count words and a quiz")
+                        else ui("Вспомнили $recalled из $count", "$recalled of $count words recalled")
+                    AtlasLink(ui(lesson.title, lesson.english), status, Symbol.Book) { model.startLesson(lesson) }
+                }
+            }
+            "grammar" -> listOf(StudyMode.PLURAL, StudyMode.IRREGULAR, StudyMode.PHRASAL).forEach { option ->
+                item { AtlasLink(option.title(), null, Symbol.Book) { model.start(Shelf.GENERAL, option, null) } }
+            }
+            "errors" -> {
+                if (errors.isEmpty()) item { Panel { Text(ui("Нет ошибок для повторения.", "No mistakes to review.")) } }
+                else {
+                    item { ToyButton(ui("Повторить все", "Review all"), { model.reviewErrors(errors) }) }
+                    errors.groupBy { it.skill }.forEach { (name, attempts) ->
+                        val skill = Skill.entries.firstOrNull { it.name == name }
+                        item {
+                            Panel {
+                                Text(skill?.title() ?: name, style = MaterialTheme.typography.titleLarge)
+                                attempts.forEach { mistake ->
+                                    val expected = mistake.expected.ifBlank { mistake.entryId.split(':').getOrElse(1) { "…" } }
+                                    Text("${mistake.answer} → $expected", color = Muted)
+                                }
+                                TextButton(onClick = { model.reviewErrors(attempts) }) { Text(ui("Повторить навык", "Review skill")) }
+                            }
+                        }
+                    }
+                }
+            }
+            else -> if (mode != null) {
+                if (mode.usesShelf || mode == StudyMode.EXAM) item {
+                    Panel {
+                        Text(ui("Подборка", "Word source"), style = MaterialTheme.typography.titleLarge)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(Shelf.GENERAL, Shelf.PERSONAL, Shelf.SCHOOL, Shelf.TOPIC).forEach { option ->
+                                FilterChip(shelf == option, onClick = {
+                                    shelfName = option.name
+                                    if (option == Shelf.TOPIC && category == null) showCategories(true)
+                                }, label = { Text(option.title()) })
+                            }
+                        }
+                        if (shelf == Shelf.TOPIC) TextButton(onClick = { showCategories(true) }) {
+                            Text(category ?: ui("Выбрать тему", "Pick a topic"))
+                        }
+                        if (!available && shelf != Shelf.TOPIC) TextButton(onClick = openDictionary) {
+                            Text(ui("Открыть словарь", "Open dictionary"))
+                        }
+                    }
+                }
+                if (mode.usesShelf || mode == StudyMode.EXAM) item {
+                    Panel {
+                        Text(ui("Количество заданий", "Number of exercises"))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(5, 10, 20).forEach { amount ->
+                                FilterChip(count == amount, { count = amount }, label = { Text("$amount") })
+                            }
+                        }
+                    }
+                }
+                item {
+                    ToyButton(ui("Начать", "Start", "Start"), {
+                        model.start(if (mode.usesShelf || mode == StudyMode.EXAM) shelf else Shelf.GENERAL,
+                            mode, category, count)
+                    }, enabled = !(mode.usesShelf || mode == StudyMode.EXAM) || available, arrow = true)
+                }
             }
         }
     }
 }
 
 @Composable
-private fun SessionPage(session: StudySession, model: CatCoModel, pronounce: ((String) -> Unit)?) {
+private fun SessionPage(
+    session: StudySession,
+    model: CatCoModel,
+    balance: Int?,
+    pronounce: ((String) -> Unit)?,
+    play: (String, Boolean) -> Unit,
+) {
     val current = session.current
     val scroll = rememberLazyListState()
-    LaunchedEffect(session.index) { scroll.scrollToItem(0) }
-    LazyColumn(state = scroll, contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { PageTitle("Занятие", model::exitSession) }
+    LaunchedEffect(session) { scroll.scrollToItem(0) }
+    LazyColumn(state = scroll, modifier = Modifier.imePadding(), contentPadding = ScreenPadding,
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { PageTitle(session.lesson?.let { ui(it.title, it.english) } ?: session.mode.title(), model::exitSession) }
         if (current == null) {
             item {
                 Panel(Sage) {
-                    Text("Занятие завершено", style = MaterialTheme.typography.headlineMedium)
-                    Text(if (session.mode == StudyMode.FLASHCARDS) "Просмотрено: ${session.items.size}"
-                        else "Правильных ответов: ${session.correct} из ${session.items.size}")
-                    ToyButton("Готово", model::exitSession)
+                    Text(ui("Занятие завершено", "Session complete"), style = MaterialTheme.typography.headlineMedium)
+                    Text(if (session.assessed == 0) ui("Просмотрено: ${session.items.size}", "${session.items.size} cards viewed")
+                        else ui("Верно: ${session.correct} из ${session.assessed}", "${session.correct} of ${session.assessed} correct"))
+                    val earned = (balance ?: session.balanceBefore) - session.balanceBefore
+                    if (earned > 0) Text(ui("Зачислено +$earned CC", "+$earned CC earned"))
+                    ToyButton(ui("Готово", "Done", "Done"), model::exitSession)
+                }
+            }
+            if (session.mistakes.isNotEmpty()) item {
+                Panel {
+                    Text(ui("Ошибки", "Mistakes"), style = MaterialTheme.typography.titleLarge)
+                    session.mistakes.forEach { mistake -> Text(mistake.answer) }
+                    TextButton(onClick = model::retrySessionMistakes) { Text(ui("Повторить ошибки", "Review mistakes")) }
                 }
             }
         } else {
-            item { LessonProgress(session.index + 1, session.items.size) }
             item {
-                key(session.index, current.word.id) {
+                Panel {
+                    Text(ui("${session.index + 1} из ${session.items.size}", "${session.index + 1} of ${session.items.size}"))
+                    LinearProgressIndicator(progress = { (session.index + 1f) / session.items.size },
+                        modifier = Modifier.fillMaxWidth(), color = Coral, trackColor = Line)
+                }
+            }
+            item {
+                key(session.index, current.question?.id ?: current.word.id) {
                     val question = current.question
-                    if (question == null) {
-                        Flashcard(current.word, pronounce, next = { model.advance(correct = false) })
-                    } else {
-                        Exercise(question, pronounce, model, next = model::advance)
+                    if (question != null) Exercise(question, pronounce, play, model, next = model::advance)
+                    else Flashcard(current, pronounce, play, next = { model.advance(correct = false) })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Flashcard(
+    item: StudyItem,
+    pronounce: ((String) -> Unit)?,
+    play: (String, Boolean) -> Unit,
+    next: () -> Unit,
+) {
+    var revealed by rememberSaveable { mutableStateOf(item.lessonWord != null) }
+    val word = item.word
+    val speak: (() -> Unit)? = item.audio?.let { clip -> { play(clip, false) } }
+        ?: pronounce?.let { { it(word.word) } }
+    Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
+        PromptCard(word.word, word.ipa, speak)
+        if (revealed) {
+            Panel {
+                word.translations.forEach { Text(it, style = MaterialTheme.typography.titleLarge) }
+                item.lessonWord?.let {
+                    Text(it.example)
+                    Text(it.exampleTranslation, color = Muted)
+                    val sentence = item.audio?.removeSuffix("_word")?.plus("_sentence")
+                    if (sentence != null) TextButton(onClick = { play(sentence, false) }) {
+                        Text(ui("Прослушать пример", "Play example"))
                     }
                 }
             }
+            ToyButton(ui("Далее", "Next", "Next"), next, arrow = true)
+        } else ToyButton(ui("Показать перевод", "Reveal translation"), { revealed = true })
+    }
+}
+
+@Composable
+private fun PromptCard(prompt: String, ipa: String? = null, say: (() -> Unit)? = null) {
+    RaisedTile(Modifier.fillMaxWidth(), color = Paper, radius = 19) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 17.dp, vertical = 21.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(prompt, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+            if (!ipa.isNullOrBlank()) Text(ipa, color = Muted)
+            if (say != null) ToyIconButton(Symbol.Speaker, ui("Произнести", "Pronounce"), say)
         }
     }
 }
 
 @Composable
-private fun LessonProgress(position: Int, total: Int) {
-    RaisedTile(Modifier.fillMaxWidth(), radius = 19) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            Text("$position из $total", style = MaterialTheme.typography.labelLarge)
-            Row(Modifier.weight(1f).height(11.dp).semantics {
-                progressBarRangeInfo = ProgressBarRangeInfo(position.toFloat(), 0f..total.toFloat())
-            }, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                repeat(total) { step ->
-                    Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(8.dp))
-                        .background(if (step < position) Coral else Line))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun LessonCard(prompt: String, ipa: String? = null, say: (() -> Unit)? = null) {
-    RaisedTile(Modifier.fillMaxWidth(), color = Color(0xFF8DC0FF), base = Blue, radius = 27) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Art(R.drawable.toy_tutor, Modifier.fillMaxWidth().height(128.dp))
-            Text(prompt, style = MaterialTheme.typography.headlineLarge, textAlign = TextAlign.Center)
-            if (!ipa.isNullOrBlank() || say != null) {
-                Row(verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!ipa.isNullOrBlank()) Text(ipa)
-                    if (say != null) ToyIconButton(Symbol.Speaker, "Произнести", say, accent = true)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Flashcard(word: Word, pronounce: ((String) -> Unit)?, next: () -> Unit) {
-    var revealed by rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(11.dp)) {
-        LessonCard(word.word, word.ipa, pronounce?.let { { it(word.word) } })
-        if (revealed) {
-            Panel { word.translations.forEach { Text(it) } }
-            ToyButton("Следующая карточка", next, arrow = true)
-        } else {
-            ToyButton("Показать перевод", { revealed = true }, arrow = true)
-        }
-    }
-}
-
-@Composable
-private fun Exercise(question: Question, pronounce: ((String) -> Unit)?, model: CatCoModel, next: (Boolean) -> Unit) {
+private fun Exercise(
+    question: Question,
+    pronounce: ((String) -> Unit)?,
+    play: (String, Boolean) -> Unit,
+    model: CatCoModel,
+    next: (Boolean) -> Unit,
+) {
     var answer by rememberSaveable { mutableStateOf("") }
-    var sentAnswer by rememberSaveable { mutableStateOf("") }
     var correction by rememberSaveable { mutableStateOf("") }
     var result by rememberSaveable { mutableStateOf<Boolean?>(null) }
     var submitting by remember { mutableStateOf(false) }
-    fun submit(value: String) {
+    val tiles = remember(question.id) { question.tiles.shuffled(java.util.Random(question.id.hashCode().toLong())) }
+    var selectedTiles by rememberSaveable { mutableStateOf(arrayListOf<Int>()) }
+    val clip = question.audio
+    val isAudio = question.skill == Skill.LISTENING || question.skill == Skill.DICTATION
+    val submittedAnswer = if (tiles.isEmpty()) answer else selectedTiles.joinToString(" ") { tiles[it] }
+    fun submit() {
         if (submitting || result != null) return
         submitting = true
-        sentAnswer = value
-        model.submit(question, value) {
+        model.submit(question, submittedAnswer) {
             result = it
             submitting = false
         }
     }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(11.dp)) {
-        LessonCard(question.prompt)
-        if (result == null) {
-            RaisedTile(Modifier.fillMaxWidth(), radius = 18) {
-                Text(when (question.skill) {
-                    Skill.EN_RU -> "Как переводится?"
-                    Skill.RU_EN -> "Как это будет по-английски?"
-                    Skill.SPELLING -> "Как пишется по-английски?"
-                }, Modifier.fillMaxWidth().padding(9.dp), style = MaterialTheme.typography.titleMedium,
-                    textAlign = TextAlign.Center)
+    Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
+        val instruction = when (question.skill) {
+            Skill.EN_RU -> ui("Переведите на русский", "Translate into Russian")
+            Skill.RU_EN, Skill.LESSON_RECALL -> ui("Переведите на английский", "Translate into English")
+            Skill.SPELLING -> ui("Напишите по-английски", "Write in English")
+            Skill.LISTENING -> ui("Выберите перевод услышанного", "Choose the translation")
+            Skill.DICTATION -> ui("Напишите услышанное", "Write what you hear")
+            Skill.PLURAL -> ui("Выберите форму множественного числа", "Choose the plural form")
+            Skill.IRREGULAR -> ui("Выберите форму прошедшего времени", "Choose the past tense")
+            Skill.PHRASAL -> ui("Дополните фразовый глагол", "Complete the phrasal verb")
+            Skill.RELATIONS -> ui("Выберите подходящее слово", "Choose the matching word")
+            Skill.SENTENCE -> ui("Соберите предложение", "Build the sentence")
+        }
+        Text(instruction, color = Muted)
+        if (isAudio && clip != null) {
+            Panel(Lilac) {
+                Button(onClick = { play(clip, false) }) { Text(ui("Прослушать", "Play", "Play")) }
+                TextButton(onClick = { play(clip, true) }) { Text(ui("Медленнее", "Play slowly")) }
             }
-            if (question.choices.isNotEmpty()) {
-                // Stack longer answers so their full text remains readable.
-                if (question.choices.any { it.length > 8 }) {
-                    question.choices.forEach { choice ->
-                        AnswerChoice(choice, answer, Modifier.fillMaxWidth(), !submitting) { answer = choice }
-                    }
-                } else {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        question.choices.forEach { choice ->
-                            AnswerChoice(choice, answer, Modifier.weight(1f), !submitting) { answer = choice }
+        } else {
+            val prompt = ui(question.prompt, question.englishPrompt ?: question.prompt)
+            val say = if (question.skill == Skill.EN_RU) pronounce?.let { { it(question.word.word) } } else null
+            PromptCard(prompt, say = say)
+        }
+        if (result == null) {
+            if (tiles.isNotEmpty()) {
+                Panel {
+                    Text(ui("Предложение", "Sentence"), style = MaterialTheme.typography.titleMedium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        selectedTiles.forEach { index ->
+                            FilterChip(true, { selectedTiles = ArrayList(selectedTiles - index) },
+                                label = { Text(tiles[index]) })
                         }
                     }
                 }
-            } else {
-                OutlinedTextField(answer, { answer = it.take(240) }, enabled = !submitting, singleLine = true,
-                    label = { Text("Ответ") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(19.dp))
-            }
-            ToyButton("Проверить", { submit(answer) }, enabled = answer.isNotBlank() && !submitting, arrow = true)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    tiles.forEachIndexed { index, tile ->
+                        if (index !in selectedTiles) FilterChip(false,
+                            { selectedTiles = ArrayList(selectedTiles + index) }, label = { Text(tile) })
+                    }
+                }
+            } else if (question.choices.isNotEmpty()) {
+                question.choices.forEach { choice ->
+                    val selected = choice == answer
+                    RaisedTile(Modifier.fillMaxWidth().semantics { this.selected = selected },
+                        color = if (selected) Sage else Paper, radius = 14, enabled = !submitting,
+                        onClick = { answer = choice }) {
+                        Box(Modifier.fillMaxWidth().padding(13.dp), contentAlignment = Alignment.CenterStart) {
+                            Text(choice, style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                }
+            } else OutlinedTextField(answer, { answer = it.take(240) }, enabled = !submitting, singleLine = true,
+                label = { Text(ui("Ответ", "Answer")) }, modifier = Modifier.fillMaxWidth())
+            ToyButton(ui("Проверить", "Check", "Check"), ::submit,
+                enabled = submittedAnswer.isNotBlank() && !submitting && (tiles.isEmpty() || selectedTiles.size == tiles.size))
         }
         when (result) {
             true -> {
-                Text("Верно", style = MaterialTheme.typography.titleMedium)
-                if (pronounce != null) TextButton(onClick = { pronounce(question.word.word) }) { Text("Произнести") }
-                ToyButton("Дальше", { next(true) }, arrow = true)
+                Panel(Sage) { Text(ui("Верно", "Correct"), style = MaterialTheme.typography.titleMedium) }
+                ToyButton(ui("Дальше", "Next", "Next"), { next(true) }, arrow = true)
             }
             false -> {
-                Text("Ваш ответ: $sentAnswer", color = MaterialTheme.colorScheme.error)
-                val expected = question.answer
-                val prefix = expected.commonPrefixWith(sentAnswer, ignoreCase = true).length
-                val suffix = expected.drop(prefix).commonSuffixWith(sentAnswer.drop(prefix), ignoreCase = true).length
-                val errorColor = MaterialTheme.colorScheme.error
-                Text(buildAnnotatedString {
-                    append("Правильный ответ: ")
-                    append(expected.take(prefix))
-                    withStyle(SpanStyle(color = errorColor, fontWeight = FontWeight.Bold)) {
-                        append(expected.substring(prefix, expected.length - suffix))
-                    }
-                    append(expected.takeLast(suffix))
-                })
+                Panel(Peach) {
+                    Text(ui("Ваш ответ: $submittedAnswer", "Your answer: $submittedAnswer"))
+                    val expected = question.answer
+                    val prefix = expected.commonPrefixWith(submittedAnswer, ignoreCase = true).length
+                    val suffix = expected.drop(prefix).commonSuffixWith(submittedAnswer.drop(prefix), ignoreCase = true).length
+                    val errorColour = MaterialTheme.colorScheme.error
+                    val label = ui("Правильный ответ: ", "Expected answer: ")
+                    Text(buildAnnotatedString {
+                        append(label)
+                        append(expected.take(prefix))
+                        withStyle(SpanStyle(color = errorColour, fontWeight = FontWeight.Bold)) {
+                            append(expected.substring(prefix, expected.length - suffix))
+                        }
+                        append(expected.takeLast(suffix))
+                    })
+                }
                 OutlinedTextField(correction, { correction = it.take(240) }, singleLine = true,
-                    label = { Text("Введите правильный ответ") }, modifier = Modifier.fillMaxWidth())
-                ToyButton("Дальше", { next(false) }, enabled = question.accepts(correction), arrow = true)
+                    label = { Text(ui("Введите правильный ответ", "Enter the correct answer")) }, modifier = Modifier.fillMaxWidth())
+                ToyButton(ui("Дальше", "Next", "Next"), { next(false) }, enabled = question.accepts(correction), arrow = true)
             }
             null -> Unit
-        }
-    }
-}
-
-
-@Composable
-private fun AnswerChoice(choice: String, answer: String, modifier: Modifier, enabled: Boolean, onClick: () -> Unit) {
-    val isSelected = choice == answer
-    RaisedTile(modifier.semantics { selected = isSelected }, color = if (isSelected) Sage else Paper,
-        base = if (isSelected) Color(0xFF73B78F) else Line,
-        radius = 15, enabled = enabled, onClick = onClick) {
-        Box(Modifier.fillMaxWidth().heightIn(min = 43.dp).padding(horizontal = 3.dp, vertical = 7.dp),
-            contentAlignment = Alignment.Center) {
-            Text(choice, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
         }
     }
 }

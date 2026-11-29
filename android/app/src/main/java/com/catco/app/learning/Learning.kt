@@ -5,10 +5,18 @@ import java.util.Locale
 import java.util.UUID
 import org.json.JSONArray
 
-enum class Skill(val label: String) {
-    EN_RU("Английский → русский"),
-    RU_EN("Русский → английский"),
-    SPELLING("Написание"),
+enum class Skill(val label: String, val english: String, val spaced: Boolean = false) {
+    EN_RU("Английский → русский", "English → Russian", true),
+    RU_EN("Русский → английский", "Russian → English", true),
+    SPELLING("Написание", "Spelling", true),
+    LESSON_RECALL("Лексика уроков", "Lesson vocabulary"),
+    LISTENING("Аудирование", "Listening"),
+    DICTATION("Диктант", "Dictation"),
+    PLURAL("Множественное число", "Plurals"),
+    IRREGULAR("Неправильные глаголы", "Irregular verbs"),
+    PHRASAL("Фразовые глаголы", "Phrasal verbs"),
+    RELATIONS("Синонимы и антонимы", "Synonyms and antonyms"),
+    SENTENCE("Составление предложений", "Sentence building"),
 }
 
 data class Word(
@@ -32,19 +40,25 @@ data class Question(
     val skill: Skill,
     val choices: List<String> = emptyList(),
     val id: String = UUID.randomUUID().toString(),
+    val overridePrompt: String? = null,
+    val expected: String? = null,
+    val englishPrompt: String? = overridePrompt,
+    val audio: String? = null,
+    val tiles: List<String> = emptyList(),
+    val topic: String = "",
 ) {
-    val prompt get() = if (skill == Skill.EN_RU) word.word else word.translations.first()
-    val answer get() = if (skill == Skill.EN_RU) word.translations.first() else word.word
+    val prompt get() = overridePrompt ?: if (skill == Skill.EN_RU) word.word else word.translations.first()
+    val answer get() = expected ?: if (skill == Skill.EN_RU) word.translations.first() else word.word
 
     fun accepts(input: String): Boolean {
-        val expected = if (skill == Skill.EN_RU) word.translations.flatMap {
+        val accepted = if (expected != null) listOf(expected) else if (skill == Skill.EN_RU) word.translations.flatMap {
             val plain = it.replace(Regex("\\([^)]*\\)"), "").trim()
             it.split(Regex("[,;]")) + plain.split(Regex("[,;]")) + listOf(it, plain)
         } else {
             listOf(word.word)
         }
         val typed = normaliseAnswer(input)
-        return typed.isNotEmpty() && expected.any { normaliseAnswer(it) == typed }
+        return typed.isNotEmpty() && accepted.any { normaliseAnswer(it) == typed }
     }
 }
 

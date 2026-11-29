@@ -39,12 +39,20 @@ class DataIntegrationTest {
             assertTrue(repository.total() > 9_000)
             assertTrue(repository.browse("beav", null, 10, 0).any { it.word == "beaver" })
             assertTrue(repository.browse("бобёр", null, 30, 0).any { it.word == "beaver" })
+            val sun = repository.lookup("sun").first { it.pos == "noun" }
+            assertEquals("wk:sun:noun", sun.id)
+            assertEquals("/sʌn/", sun.ipa)
+            assertTrue("солнце" in sun.translations)
+            assertEquals(sun.id, repository.browse("sun", null, 10, 0).first().id)
+            assertTrue(repository.browse("sun", "Базовая лексика", 10, 0).any { it.id == sun.id })
             assertTrue(repository.words.first().none { it.school })
 
             val draft = WordImport.parse("""{"schema_version":1,"words":[{"word":"beaver",
                 "part_of_speech":"noun","school":true,"grade":3,"categories":["School Test"]}]}""").single()
             val pending = repository.prepare(draft)
             assertTrue(pending.ready)
+            assertEquals("wk:beaver:noun", pending.selected?.id)
+            assertEquals("wk:Beaver:noun", repository.prepare(draft.copy(word = "Beaver")).selected?.id)
             repository.importWords(listOf(pending, pending))
             val word = repository.words.first().single()
             assertTrue(word.school && word.personal)
@@ -79,6 +87,28 @@ class DataIntegrationTest {
         } finally {
             dictionary.close()
             player.close()
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
+    fun replacesLegacyDictionaryWithBundledSnapshot() = runBlocking {
+        val name = "test-dictionary-upgrade.db"
+        context.deleteDatabase(name)
+        context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null).use { old ->
+            old.execSQL("CREATE TABLE entries (id TEXT NOT NULL PRIMARY KEY)")
+            old.execSQL("INSERT INTO entries VALUES ('old-snapshot')")
+            old.version = 1
+        }
+        val dictionary = Room.databaseBuilder(context, DictionaryDatabase::class.java, name)
+            .createFromAsset("dictionary.db")
+            .fallbackToDestructiveMigration(dropAllTables = true)
+            .build()
+        try {
+            assertEquals("sun", dictionary.dictionary().entry("wk:sun:noun")?.word)
+            assertEquals(null, dictionary.dictionary().entry("old-snapshot"))
+        } finally {
+            dictionary.close()
             context.deleteDatabase(name)
         }
     }

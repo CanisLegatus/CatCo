@@ -38,7 +38,10 @@ interface DictionaryDao {
     @Query("SELECT * FROM entries WHERE id = :id")
     suspend fun entry(id: String): DictionaryEntry?
 
-    @Query("SELECT * FROM entries WHERE word = :word COLLATE NOCASE ORDER BY id")
+    @Query("""
+        SELECT * FROM entries WHERE word = :word COLLATE NOCASE
+        ORDER BY (word = :word COLLATE BINARY) DESC, id
+    """)
     suspend fun byWord(word: String): List<DictionaryEntry>
 
     @Query("SELECT category FROM entry_categories WHERE entryId = :id ORDER BY category")
@@ -50,7 +53,7 @@ interface DictionaryDao {
     @Query("""
         SELECT * FROM entries WHERE
         (:category IS NULL OR id IN (SELECT entryId FROM entry_categories WHERE category = :category))
-        ORDER BY word COLLATE NOCASE, id LIMIT :limit OFFSET :offset
+        ORDER BY word COLLATE NOCASE, (word = lower(word)) DESC, id LIMIT :limit OFFSET :offset
     """)
     suspend fun browse(category: String?, limit: Int, offset: Int): List<DictionaryEntry>
 
@@ -58,18 +61,23 @@ interface DictionaryDao {
         SELECT e.* FROM entries e INNER JOIN entry_search f ON f.entryId = e.id
         WHERE entry_search MATCH :query AND
         (:category IS NULL OR e.id IN (SELECT entryId FROM entry_categories WHERE category = :category))
-        ORDER BY e.word COLLATE NOCASE, e.id LIMIT :limit OFFSET :offset
+        ORDER BY (e.word = :text COLLATE NOCASE) DESC,
+            e.word COLLATE NOCASE, (e.word = lower(e.word)) DESC, e.id
+        LIMIT :limit OFFSET :offset
     """)
-    suspend fun search(query: String, category: String?, limit: Int, offset: Int): List<DictionaryEntry>
+    suspend fun search(query: String, text: String, category: String?, limit: Int, offset: Int): List<DictionaryEntry>
 
     @Query("""
         SELECT e.* FROM entries e JOIN entry_categories c ON c.entryId = e.id
         WHERE c.category = :category ORDER BY RANDOM() LIMIT :limit
     """)
     suspend fun sample(category: String, limit: Int): List<DictionaryEntry>
+
+    @Query("SELECT * FROM entries WHERE length(word) BETWEEN 3 AND 18 ORDER BY RANDOM() LIMIT :limit")
+    suspend fun sampleGeneral(limit: Int): List<DictionaryEntry>
 }
 
-@Database(entities = [DictionaryEntry::class, EntryCategory::class, EntrySearch::class], version = 1)
+@Database(entities = [DictionaryEntry::class, EntryCategory::class, EntrySearch::class], version = 2)
 abstract class DictionaryDatabase : RoomDatabase() {
     abstract fun dictionary(): DictionaryDao
 }

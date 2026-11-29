@@ -38,12 +38,12 @@ private data class IllustratedCategory(
 )
 
 private val illustratedCategories = listOf(
-    IllustratedCategory("Животные", R.drawable.toy_animals, Color(0xFFFF8875), Color(0xFFD45343)),
-    IllustratedCategory("Транспорт", R.drawable.toy_transport, Color(0xFF82B4FA), Color(0xFF427CCA)),
-    IllustratedCategory("Еда и напитки", R.drawable.toy_food, Color(0xFFD59AF0), Color(0xFF9F60BA), "Еда"),
-    IllustratedCategory("Дом", R.drawable.toy_house, Color(0xFF85DDB1), Color(0xFF479E77)),
-    IllustratedCategory("Природа", R.drawable.toy_nature, Color(0xFF82B4FA), Color(0xFF427CCA)),
-    IllustratedCategory("Семья", R.drawable.toy_family, Color(0xFFFF8875), Color(0xFFD45343)),
+    IllustratedCategory("Животные", R.drawable.toy_animals, Peach, Line),
+    IllustratedCategory("Транспорт", R.drawable.toy_transport, Paper, Line),
+    IllustratedCategory("Еда и напитки", R.drawable.toy_food, Lilac, Line, "Еда"),
+    IllustratedCategory("Дом", R.drawable.toy_house, Sage, Line),
+    IllustratedCategory("Природа", R.drawable.toy_nature, Paper, Line),
+    IllustratedCategory("Семья", R.drawable.toy_family, Peach, Line),
 )
 
 @Composable
@@ -63,7 +63,7 @@ fun CategoriesScreen(
         featured to others
     }
     LazyColumn(contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item { PageTitle("Категории", onBack) }
+        item { PageTitle(ui("Категории", "Categories"), onBack) }
         if (filter.isBlank()) {
             items(featured.chunked(2)) { row -> IllustratedCategoryRow(row, onChoose) }
         }
@@ -71,17 +71,17 @@ fun CategoriesScreen(
             OutlinedTextField(filter, { filter = it.take(80) }, Modifier.fillMaxWidth(), singleLine = true,
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
                 leadingIcon = { ToyIcon(Symbol.Search, null, Modifier.size(22.dp), Plum) },
-                label = { Text("Поиск категории") })
+                label = { Text(ui("Поиск категории", "Find a category")) })
         }
         if (filter.isNotBlank()) {
             items(featured.chunked(2)) { row -> IllustratedCategoryRow(row, onChoose) }
         }
         if (filter.isBlank()) item {
-            TextButton(onClick = { onChoose(null) }) { Text("Все категории") }
+            TextButton(onClick = { onChoose(null) }) { Text(ui("Все категории", "All categories")) }
         }
         if (others.isNotEmpty()) {
             if (featured.isNotEmpty() && filter.isBlank()) {
-                item { Text("Другие категории", style = MaterialTheme.typography.headlineMedium) }
+                item { Text(ui("Другие категории", "Other categories"), style = MaterialTheme.typography.headlineMedium) }
             }
             items(others, key = { it.first }) { (name, count) ->
                 RaisedTile(Modifier.fillMaxWidth(), radius = 17, onClick = { onChoose(name) }) {
@@ -94,7 +94,7 @@ fun CategoriesScreen(
                 }
             }
         } else if (featured.isEmpty()) {
-            item { Text(if (filter.isBlank()) "В этой подборке пока нет категорий." else "Категории не найдены.") }
+            item { Text(if (filter.isBlank()) ui("В этой подборке пока нет категорий.", "No categories in this collection.") else ui("Категории не найдены.", "No categories found.")) }
         }
     }
 }

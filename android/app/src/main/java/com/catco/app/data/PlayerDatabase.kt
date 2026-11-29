@@ -1,6 +1,7 @@
 package com.catco.app.data
 
 import androidx.room.AutoMigration
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -43,7 +44,7 @@ data class CardState(
     val spacedCorrectAt: Long?,
 )
 
-@Entity
+@Entity(indices = [Index(value = ["entryId", "skill", "at"])])
 data class Attempt(
     @PrimaryKey val id: String,
     val entryId: String,
@@ -51,6 +52,9 @@ data class Attempt(
     val answer: String,
     val correct: Boolean,
     val at: Long,
+    @ColumnInfo(defaultValue = "''") val prompt: String = "",
+    @ColumnInfo(defaultValue = "''") val expected: String = "",
+    @ColumnInfo(defaultValue = "''") val topic: String = "",
 )
 
 @Entity(indices = [Index(value = ["rewardKey"], unique = true)])
@@ -66,6 +70,22 @@ data class CoinTransaction(
 
 @Entity
 data class PlayerSettings(@PrimaryKey val id: Int = 1, val voice: Boolean = true)
+
+@Entity
+data class AcademySettings(
+    @PrimaryKey val id: Int = 1,
+    val language: String = "RU",
+    val prioritiseSchool: Boolean = false,
+    val dailyGoal: Int = 10,
+    val pinHash: String? = null,
+    val pinSalt: String? = null,
+    val failedPins: Int = 0,
+    val retryAt: Long = 0,
+)
+
+data class SkillCount(val skill: String, val total: Int, val correct: Int)
+
+data class LessonCount(val topic: String, val correct: Int)
 
 @Dao
 interface PlayerDao {
@@ -103,6 +123,26 @@ interface PlayerDao {
     @Query("SELECT * FROM Attempt ORDER BY at DESC LIMIT 100")
     fun history(): Flow<List<Attempt>>
 
+    @Query("SELECT skill, COUNT(*) AS total, SUM(CASE WHEN correct THEN 1 ELSE 0 END) AS correct FROM Attempt WHERE at >= :since GROUP BY skill")
+    fun skillCounts(since: Long): Flow<List<SkillCount>>
+
+    @Query("SELECT topic, COUNT(DISTINCT entryId) AS correct FROM Attempt WHERE skill = 'LESSON_RECALL' AND correct GROUP BY topic")
+    fun lessonCounts(): Flow<List<LessonCount>>
+
+    @Query("SELECT * FROM Attempt WHERE at >= :since AND at < :until ORDER BY at DESC")
+    fun attemptsBetween(since: Long, until: Long): Flow<List<Attempt>>
+
+    @Query("""
+        SELECT wrong.* FROM Attempt AS wrong
+        WHERE NOT wrong.correct AND NOT EXISTS (
+            SELECT 1 FROM Attempt AS later WHERE later.entryId = wrong.entryId
+                AND later.skill = wrong.skill AND (later.at > wrong.at OR
+                    (later.at = wrong.at AND later.rowid > wrong.rowid))
+        )
+        ORDER BY wrong.at DESC, wrong.rowid DESC LIMIT 20
+    """)
+    fun outstandingErrors(): Flow<List<Attempt>>
+
     @Query("SELECT at FROM Attempt WHERE correct AND at >= :since AND at < :until")
     fun correctAttemptsBetween(since: Long, until: Long): Flow<List<Long>>
 
@@ -128,13 +168,21 @@ interface PlayerDao {
     fun settings(): Flow<PlayerSettings?>
 
     @Upsert suspend fun setSettings(settings: PlayerSettings)
+
+    @Query("SELECT * FROM AcademySettings WHERE id = 1")
+    fun academySettings(): Flow<AcademySettings?>
+
+    @Query("SELECT * FROM AcademySettings WHERE id = 1")
+    suspend fun readAcademySettings(): AcademySettings?
+
+    @Upsert suspend fun setAcademySettings(settings: AcademySettings)
 }
 
 @Database(
     entities = [WorldVisit::class, SavedWord::class, CardState::class, Attempt::class,
-        CoinTransaction::class, PlayerSettings::class],
-    version = 2,
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+        CoinTransaction::class, PlayerSettings::class, AcademySettings::class],
+    version = 3,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
 )
 abstract class PlayerDatabase : RoomDatabase() {
     abstract fun player(): PlayerDao

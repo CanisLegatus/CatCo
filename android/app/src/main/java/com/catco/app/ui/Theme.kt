@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -32,45 +34,41 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.catco.app.R
 
-val CanvasCream = Color(0xFFFFF1DF)
-val Plum = Color(0xFF5C2355)
-val Ink = Color(0xFF3D103B)
-val Muted = Color(0xFF705E63)
-val Paper = Color(0xFFFFF8EA)
-val Line = Color(0xFFE8CFB6)
-val Sage = Color(0xFFBDEBD0)
-val Peach = Color(0xFFFFCEC0)
-val Lilac = Color(0xFFE5BCF5)
-val Coral = Color(0xFFFF7160)
-val Blue = Color(0xFF3C82D0)
+val CanvasCream = Color(0xFFFAE8D3)
+val Plum = Color(0xFF44132F)
+val Ink = Color(0xFF321127)
+val Muted = Color(0xFF63424E)
+val Paper = Color(0xFFFFF2DE)
+val Line = Color(0xFFD4B08B)
+val Sage = Color(0xFFE2EDCB)
+val Peach = Color(0xFFFBE0DF)
+val Lilac = Color(0xFFEEC9D9)
+val Coral = Color(0xFFB73436)
+val Brass = Color(0xFFD89B4C)
 
 private val scheme = lightColorScheme(
-    primary = Plum,
+    primary = Coral,
     onPrimary = Paper,
     primaryContainer = Lilac,
     onPrimaryContainer = Ink,
-    secondary = Color(0xFF346345),
+    secondary = Color(0xFF315623),
     secondaryContainer = Sage,
     onSecondaryContainer = Ink,
     background = CanvasCream,
@@ -79,32 +77,27 @@ private val scheme = lightColorScheme(
     onSurface = Ink,
     onSurfaceVariant = Muted,
     onBackground = Ink,
+    outline = Color(0xFF744B25),
     outlineVariant = Line,
+    error = Color(0xFF8A2635),
+    errorContainer = Peach,
 )
 
-@OptIn(ExperimentalTextApi::class)
-private val nunito = FontFamily(
-    Font(R.font.nunito, FontWeight.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(400))),
-    Font(R.font.nunito, FontWeight.SemiBold, variationSettings = FontVariation.Settings(FontVariation.weight(600))),
-    Font(R.font.nunito, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700))),
-    Font(R.font.nunito, FontWeight.ExtraBold, variationSettings = FontVariation.Settings(FontVariation.weight(800))),
-    Font(R.font.nunito, FontWeight.Black, variationSettings = FontVariation.Settings(FontVariation.weight(900))),
-)
-
-private fun rounded(size: Int, height: Int, weight: FontWeight = FontWeight.SemiBold) =
-    TextStyle(fontFamily = nunito, fontSize = size.sp, lineHeight = height.sp, fontWeight = weight)
+private fun typeStyle(size: Int, height: Int, weight: FontWeight = FontWeight.Normal, serif: Boolean = false) =
+    TextStyle(fontFamily = if (serif) FontFamily.Serif else FontFamily.SansSerif,
+        fontSize = size.sp, lineHeight = height.sp, fontWeight = weight)
 
 private val type = Typography(
-    displayMedium = rounded(44, 45, FontWeight.Black),
-    headlineLarge = rounded(34, 36, FontWeight.Black),
-    headlineMedium = rounded(26, 29, FontWeight.Black),
-    titleLarge = rounded(22, 25, FontWeight.ExtraBold),
-    titleMedium = rounded(17, 21, FontWeight.ExtraBold),
-    bodyLarge = rounded(17, 23),
-    bodyMedium = rounded(15, 19),
-    bodySmall = rounded(13, 17),
-    labelLarge = rounded(15, 19, FontWeight.ExtraBold),
-    labelMedium = rounded(12, 15, FontWeight.ExtraBold),
+    displayMedium = typeStyle(44, 48, FontWeight.Bold, serif = true),
+    headlineLarge = typeStyle(30, 36, FontWeight.Bold, serif = true),
+    headlineMedium = typeStyle(26, 32, FontWeight.Bold, serif = true),
+    titleLarge = typeStyle(21, 27, FontWeight.Bold, serif = true),
+    titleMedium = typeStyle(17, 23, FontWeight.SemiBold),
+    bodyLarge = typeStyle(17, 23),
+    bodyMedium = typeStyle(16, 22),
+    bodySmall = typeStyle(14, 19),
+    labelLarge = typeStyle(15, 20, FontWeight.SemiBold),
+    labelMedium = typeStyle(12, 16, FontWeight.SemiBold),
 )
 
 @Composable
@@ -126,14 +119,14 @@ fun RaisedTile(
     val shape = RoundedCornerShape(radius.dp)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val depth by animateDpAsState(if (pressed) 1.dp else 5.dp, label = "tile depth")
+    val depth by animateDpAsState(if (pressed) 0.dp else 2.dp, label = "tile depth")
     val action = if (onClick == null) Modifier else Modifier.clickable(
         interactionSource = interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick,
     )
     Box(
-        modifier.shadow(4.dp, shape).clip(shape)
+        modifier.shadow(2.dp, shape).clip(shape)
             .background(if (enabled) base else Line).then(action)
-            .padding(top = 5.dp - depth, bottom = depth),
+            .padding(top = 2.dp - depth, bottom = depth),
         propagateMinConstraints = true,
     ) {
         Box(
@@ -158,13 +151,13 @@ fun Panel(color: Color = Paper, body: @Composable ColumnScope.() -> Unit) {
 
 @Composable
 fun ToyButton(text: String, onClick: () -> Unit, enabled: Boolean = true, arrow: Boolean = false) {
-    RaisedTile(Modifier.fillMaxWidth(), color = Coral, base = Color(0xFFB63B34), radius = 25,
+    RaisedTile(Modifier.fillMaxWidth(), color = Coral, base = Color(0xFF7E1F2C), radius = 22,
         enabled = enabled, onClick = onClick) {
         Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            Text(text, color = if (enabled) Ink else Muted, textAlign = TextAlign.Center,
+            Text(text, color = if (enabled) Paper else Muted, textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f, fill = false))
-            if (arrow) ToyIcon(Symbol.Forward, null, Modifier.padding(start = 8.dp).size(22.dp), Ink)
+            if (arrow) ToyIcon(Symbol.Forward, null, Modifier.padding(start = 8.dp).size(22.dp), Paper)
         }
     }
 }
@@ -173,7 +166,7 @@ fun ToyButton(text: String, onClick: () -> Unit, enabled: Boolean = true, arrow:
 fun PageTitle(text: String, onBack: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().heightIn(min = 50.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        if (onBack != null) ToyIconButton(Symbol.Back, "Назад", onBack)
+        if (onBack != null) ToyIconButton(Symbol.Back, ui("Назад", "Back"), onBack)
         Text(text, color = Ink, style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
     }
 }
@@ -192,17 +185,17 @@ fun Art(resource: Int, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun CornerAccent(color: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier) {
-        drawPath(Path().apply {
-            moveTo(0f, 0f)
-            lineTo(size.width, 0f)
-            lineTo(size.width, size.height)
-            cubicTo(size.width * 0.64f, size.height, size.width * 0.63f, size.height * 0.65f,
-                size.width * 0.39f, size.height * 0.54f)
-            cubicTo(size.width * 0.16f, size.height * 0.44f, size.width * 0.07f, size.height * 0.25f, 0f, 0f)
-            close()
-        }, color)
+fun AtlasHeader(resource: Int, title: String, height: Int, onBack: (() -> Unit)? = null) {
+    val shape = RoundedCornerShape(20.dp)
+    Box(Modifier.fillMaxWidth().height(height.dp).clip(shape).border(1.dp, Brass, shape)) {
+        Image(painterResource(resource), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+            0f to Color.Transparent, 0.57f to Color.Transparent, 1f to Ink.copy(alpha = .95f))))
+        if (onBack != null) Box(Modifier.align(Alignment.TopStart).padding(8.dp)) {
+            ToyIconButton(Symbol.Back, ui("Назад", "Back"), onBack, accent = true)
+        }
+        Text(title, Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 10.dp),
+            style = MaterialTheme.typography.headlineLarge, color = Paper, textAlign = TextAlign.Center, maxLines = 2)
     }
 }
 
@@ -221,6 +214,8 @@ enum class Symbol(val path: String) {
     Download("M12,3 V16 M7,11 L12,16 L17,11 M4,16 V21 H20 V16"),
     Info("M22,12 A10,10 0 1,1 2,12 A10,10 0 1,1 22,12 M12,11 V17 M12,7 L12.1,7"),
     Shield("M12,2 L21,6 V12 C21,17 16,21 12,22 C8,21 3,17 3,12 V6 Z M8,12 L11,15 L17,9"),
+    Lock("M6,10 H18 V21 H6 Z M8,10 V7 A4,4 0 0,1 16,7 V10 M12,14 V17"),
+    Star("M12,2 L15,9 L22,9 L17,14 L19,21 L12,17 L5,21 L7,14 L2,9 L9,9 Z"),
     Paw("M7,12 C7,10 8,9 9,9 C10,9 11,10 11,12 M13,12 C13,10 14,9 15,9 C16,9 17,10 17,12 M3,14 C3,12 4,11 5,11 M21,14 C21,12 20,11 19,11 M12,13 C10,13 9,15 7,17 C5,20 8,22 12,20 C16,22 19,20 17,17 C15,15 14,13 12,13 Z"),
 }
 

@@ -1,15 +1,25 @@
 {
   "source": "https://kaikki.org/ruwiktionary/raw-wiktextract-data.jsonl.gz",
   "sha256": "98bebfb8013064d23bc6f0981b64cd097f64e098c9e434ebb97684c9606cc2da",
-  "database_sha256": "4ecd1b4a7793ed74bbdf8d8e91b96df8cb77c69fe2c61ce0e6be92eb951741d0",
-  "entries": 13110,
-  "lemmas": 11067,
-  "entries_with_source_topics": 5028,
-  "source_topics": 2554,
+  "database_sha256": "b4ee346ecf4bfdcd623d6051d038d9a47f8d0910a7118cf3e0f7a0e3d42c0adf",
+  "entries": 63675,
+  "lemmas": 59420,
+  "entries_with_source_topics": 15034,
+  "source_topics": 4101,
   "supplemental_ipa_source": "https://kaikki.org/dictionary/English/kaikki.org-dictionary-English.jsonl.gz",
   "supplemental_ipa_sha256": "4d03b6cba283744756c57ff661c2c6cbfe34fcf8ff513a966576cf7d97e91a99",
-  "supplemental_ipa_entries": 10998,
-  "entries_with_english_source_translations": 433,
+  "supplemental_ipa_entries": 25821,
+  "entries_with_english_source_translations": 1413,
   "manually_reviewed_ipa_entries": 3,
-  "ipa_policy": "Explicitly British or Received Pronunciation only"
+  "ipa_counts": {
+    "reviewed": 3,
+    "british": 15580,
+    "american": 2241,
+    "unlabelled": 10715,
+    "other": 60,
+    "missing": 35076
+  },
+  "beginner_words": 113,
+  "missing_beginner_words": [],
+  "ipa_policy": "Prefer British, then American, unlabelled or other IPA; keep translations without IPA"
 }

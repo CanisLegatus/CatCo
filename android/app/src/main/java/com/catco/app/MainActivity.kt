@@ -3,6 +3,7 @@ package com.catco.app
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
+import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.activity.enableEdgeToEdge
@@ -42,7 +43,12 @@ class MainActivity : FragmentActivity(), GodotHost {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         window.isNavigationBarContrastEnforced = false
-        val container = FragmentContainerView(this).apply { id = R.id.world_container }
+        val container = FragmentContainerView(this).apply {
+            id = R.id.world_container
+            // The scene is a backdrop in Academia. Compose owns Android keyboard navigation.
+            descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        }
         val compose = ComposeView(this).apply {
             setContent { CatCoApp(model, worldRendered.value, ::showWorld) }
         }
