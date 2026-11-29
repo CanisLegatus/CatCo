@@ -1,0 +1,17 @@
+config_version=5
+
+[application]
+
+config/name="CatCo"
+run/main_scene="res://world.tscn"
+config/features=PackedStringArray("4.5", "GL Compatibility")
+
+[display]
+
+window/handheld/orientation=1
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+environment/defaults/default_clear_color=Color(0.92, 0.89, 0.84, 1)
