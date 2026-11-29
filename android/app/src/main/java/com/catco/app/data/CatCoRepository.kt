@@ -26,6 +26,8 @@ class CatCoRepository(private val playerDb: PlayerDatabase, dictionaryDb: Dictio
     val masteredCount = player.masteredCount()
     val settings = player.settings().map { it ?: PlayerSettings() }
 
+    fun correctAttemptsBetween(since: Long, until: Long) = player.correctAttemptsBetween(since, until)
+
     suspend fun initialise() = playerDb.withTransaction {
         credit("initial", 300, "initial", null, System.currentTimeMillis())
     }

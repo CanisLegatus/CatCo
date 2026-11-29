@@ -4,6 +4,7 @@ package com.catco.app.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,18 +12,23 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -38,11 +44,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.catco.app.R
 import com.catco.app.data.WordDraft
 import com.catco.app.data.WordImport
 import com.catco.app.learning.Word
@@ -56,12 +66,17 @@ import java.io.ByteArrayOutputStream
 private const val PAGE_SIZE = 60
 
 @Composable
-fun DictionaryScreen(model: CatCoModel, saved: List<Word>, pronounce: ((String) -> Unit)?) {
+fun DictionaryScreen(
+    model: CatCoModel,
+    saved: List<Word>,
+    pronounce: ((String) -> Unit)?,
+    categoriesVisible: Boolean,
+    showCategories: (Boolean) -> Unit,
+) {
     var shelfName by rememberSaveable { mutableStateOf(Shelf.GENERAL.name) }
     val shelf = Shelf.valueOf(shelfName)
     var query by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf<String?>(null) }
-    var chooseCategory by remember { mutableStateOf(false) }
     var add by rememberSaveable { mutableStateOf(false) }
     var pages by remember(query, category) { mutableIntStateOf(1) }
     var loadedPages by remember(query, category) { mutableIntStateOf(0) }
@@ -120,23 +135,56 @@ fun DictionaryScreen(model: CatCoModel, saved: List<Word>, pronounce: ((String) 
             .map { it.key to it.value }
     }
 
+    if (categoriesVisible) {
+        CategoriesScreen(tags, onBack = { showCategories(false) }) {
+            category = it
+            showCategories(false)
+        }
+        return
+    }
+
     LazyColumn(contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { PageTitle("Словарь") }
         item {
-            PageTitle("Словарь")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(Shelf.GENERAL, Shelf.PERSONAL, Shelf.SCHOOL).forEach { tab ->
-                    FilterChip(selected = shelf == tab, onClick = {
-                        shelfName = tab.name
-                        category = null
-                    }, label = { Text(tab.title) })
+            OutlinedTextField(query, { query = it.take(150) }, Modifier.fillMaxWidth(), singleLine = true,
+                shape = RoundedCornerShape(24.dp),
+                leadingIcon = { ToyIcon(Symbol.Search, null, Modifier.size(23.dp), Plum) },
+                colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Paper,
+                    focusedContainerColor = Paper, unfocusedBorderColor = Line),
+                placeholder = { Text("Найти слово") })
+        }
+        item {
+            RaisedTile(Modifier.fillMaxWidth(), radius = 21) {
+                Row(Modifier.fillMaxWidth().selectableGroup().padding(3.dp)) {
+                    listOf(Shelf.GENERAL, Shelf.PERSONAL, Shelf.SCHOOL).forEach { tab ->
+                        val selected = shelf == tab
+                        val shape = RoundedCornerShape(17.dp)
+                        Text(tab.title, modifier = Modifier.weight(1f).clip(shape)
+                            .background(if (selected) Plum else Color.Transparent)
+                            .selectable(selected = selected, role = Role.Tab) {
+                                if (!selected) {
+                                    shelfName = tab.name
+                                    category = null
+                                }
+                            }.padding(vertical = 10.dp), textAlign = TextAlign.Center,
+                            color = if (selected) Paper else Ink, style = MaterialTheme.typography.labelLarge)
+                    }
                 }
             }
         }
         item {
-            OutlinedTextField(query, { query = it.take(150) }, Modifier.fillMaxWidth(), singleLine = true,
-                label = { Text("Слово или перевод") })
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(onClick = { chooseCategory = true }) { Text(category ?: "Категории") }
+            RaisedTile(Modifier.fillMaxWidth(), color = Lilac, base = Color(0xFFBD8CD6),
+                onClick = { showCategories(true) }) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Art(R.drawable.toy_books, Modifier.size(62.dp))
+                    Text(category ?: "Категории", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    ToyIcon(Symbol.Chevron, null, Modifier.size(22.dp), Plum)
+                }
+            }
+        }
+        item {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 TextButton(onClick = { add = true }) { Text("Добавить") }
                 TextButton(onClick = { import.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }) {
                     Text("Импорт JSON")
@@ -152,14 +200,20 @@ fun DictionaryScreen(model: CatCoModel, saved: List<Word>, pronounce: ((String) 
             }
         }
         items(results, key = { it.id }) { entry ->
-            Panel {
-                Column(Modifier.fillMaxWidth().clickable { model.open(entry) }) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Text(entry.word, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                        if (entry.ipa.isNotBlank()) Text(entry.ipa, style = MaterialTheme.typography.bodyMedium)
+            RaisedTile(Modifier.fillMaxWidth(), radius = 19) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                        .clickable(role = Role.Button) { model.open(entry) }
+                        .padding(horizontal = 7.dp, vertical = 5.dp)) {
+                        Text(entry.word, style = MaterialTheme.typography.titleLarge)
+                        if (entry.ipa.isNotBlank()) Text(entry.ipa, style = MaterialTheme.typography.bodySmall, color = Muted)
+                        Text(entry.translations.first(), style = MaterialTheme.typography.bodyMedium, color = Muted,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
-                    Text(entry.translations.first(), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (pronounce != null) {
+                        ToyIconButton(Symbol.Speaker, "Произнести ${entry.word}", { pronounce(entry.word) }, accent = true)
+                    }
                 }
             }
         }
@@ -167,43 +221,12 @@ fun DictionaryScreen(model: CatCoModel, saved: List<Word>, pronounce: ((String) 
             TextButton(onClick = { pages++ }, enabled = pages == loadedPages) { Text("Показать ещё") }
         }
     }
-
-    if (chooseCategory) CategoryDialog(tags, onDismiss = { chooseCategory = false }) {
-        category = it
-        chooseCategory = false
-    }
     if (add) AddWordDialog(initialSchool = shelf == Shelf.SCHOOL, onDismiss = { add = false }) { draft ->
         model.previewDraft(draft)
         add = false
     }
     model.word?.let { DetailDialog(it, model::closeWord, model::updateWord, pronounce) }
     if (model.draftPreview.isNotEmpty()) ImportPreview(model)
-}
-
-@Composable
-fun CategoryDialog(
-    categories: List<Pair<String, Int>>,
-    onDismiss: () -> Unit,
-    onChoose: (String?) -> Unit,
-) {
-    var filter by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Категории") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(filter, { filter = it }, singleLine = true, label = { Text("Поиск категории") })
-                LazyColumn(Modifier.heightIn(max = 350.dp)) {
-                    item { TextButton(onClick = { onChoose(null) }) { Text("Все категории") } }
-                    items(categories.filter { it.first.contains(filter, ignoreCase = true) }, key = { it.first }) { tag ->
-                        TextButton(onClick = { onChoose(tag.first) }) { Text("${tag.first} (${tag.second})") }
-                    }
-                }
-            }
-        },
-        confirmButton = {},
-        dismissButton = { TextButton(onDismiss) { Text("Закрыть") } },
-    )
 }
 
 @Composable

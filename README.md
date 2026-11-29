@@ -2,11 +2,11 @@
 
 **Learn. Earn. Care.**
 
-![Маскот CatCo с учебными карточками](docs/art/banner.webp)
+![Маскот CatCo с книгой](docs/art/toy-blocks/banner.webp)
 
 CatCo — автономное Android-приложение для изучения английской лексики. Учите слова, повторяйте их по расписанию и копите кото-монеты для будущего кошачьего мира.
 
-## Genesis · v0.1.0
+## Genesis · v0.1.1
 
 - 13 110 словарных записей (11 067 лемм) с русскими переводами и британской IPA.
 - Поиск, категории, персональный и школьный словари, добавление и импорт JSON.
@@ -14,7 +14,7 @@ CatCo — автономное Android-приложение для изучен�
 - Баланс и журнал кото-монет. Кошачий мир представлен пустой сценой Godot.
 - Озвучка использует установленный офлайн-голос English (United Kingdom).
 
-**Установка** — скачайте подписанный APK из [GitHub Releases](https://github.com/CanisLegatus/CatCo/releases/tag/v0.1.0). Требуется Android 11 или новее и ARM64.
+**Установка** — скачайте подписанный APK из [GitHub Releases](https://github.com/CanisLegatus/CatCo/releases/latest). Требуется Android 11 или новее и ARM64.
 
 [Сборка и тесты](docs/BUILD.md) · [Источники словаря и импорт](DICTIONARY.md) · [Генеральный план](MASTER_SPEC.md) · [Дорожная карта](ROADMAP.md) · [Прогресс](PROGRESS.md)
 

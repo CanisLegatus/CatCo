@@ -16,6 +16,46 @@
 - В режиме полёта через интерфейс проверены выбор офлайн-голоса eSpeak en-GB, запуск произношения, карточка слова, добавление в личный словарь и сохранение записи после перезапуска процесса.
 - У финального ARM64 APK проверены подпись APK Signature Scheme v3, выравнивание и SHA-256 встроенного словаря. Установка и запуск проверены на x86_64 debug-варианте. Проверка на физическом ARM64-устройстве остаётся открытой.
 
+## v0.1.1 · Genesis · Toy Blocks
+
+- Концепт №2 перенесён на главную, словарь, категории, занятие, прогресс, настройки и экран кошачьего мира. В словаре и занятиях слова отображаются текстом. Шесть иллюстрированных плиток открывают существующие категории, остальные доступны через поиск и список.
+- В прогрессе отображаются правильные ответы за семь календарных дней по местному времени. График использует записи Room за весь этот период.
+- Встроенный ImageGen использован для маскота, заставок, категорий, монеты, adaptive icon и баннера. [Исходники и промпты](docs/art/toy-blocks/PROMPTS.md).
+
+### Проверки Toy Blocks
+
+Linux x86_64, OpenJDK 17.0.21.1, Gradle 8.10.2, Android SDK Platform 35 и Build Tools 35.0.0. Для визуальной проверки и инструментальных тестов использовался `catco-api30` (AOSP Android 11, x86_64, SwiftShader, 2 ГБ ОЗУ, 393 × 852 при 160 dpi).
+
+```bash
+ANDROID_HOME=/opt/android-sdk ./gradlew --no-daemon --max-workers=2 \
+  -Dorg.gradle.jvmargs=-Xmx1400m -Pkotlin.compiler.execution.strategy=in-process \
+  :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleRelease :app:assembleDebugAndroidTest
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+adb install -r android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb shell am instrument -w -r com.catco.app.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+- Собраны APK debug с отладочной подписью и unsigned release для ARM64. Прошли два теста JUnit и `lintDebug`. Lint сообщил предупреждения об обновлениях зависимостей, ориентации, ABI, резервном копировании и конфигурации launcher icon.
+- Прошли три инструментальных теста. Диапазон недельного графика исключает неправильные ответы и записи за границами диапазона. При 100 переключениях между главной и миром сохранился один экземпляр Godot. Визиты записаны в Room.
+- Через `adb shell uiautomator dump` и `adb shell input` проверены семь экранов, шесть плиток категорий, доступ к школьному словарю и импорту, источники словаря, кнопки озвучки в списке и отправка выбранного ответа. Правильный ответ появился на недельном графике. Для кадров использован `adb exec-out screencap -p`.
+- Установка и запуск обновления проверены на x86_64 debug. ARM64 release собран локально. Проверка обновления на физическом ARM64-устройстве остаётся открытой.
+
+### Релизный APK v0.1.1
+
+- Пакет `com.catco.app`, `versionCode=2`, `minSdk=30`, ARM64. APK подписан локальным ключом CatCo по схеме v3. При проверке встроенный словарь совпал с SHA-256 в отчёте словаря.
+- На AOSP Android 11 x86_64 установили debug v0.1.1 поверх debug v0.1.0 командой `adb install -r`. До и после запуска сравнили строки Room в таблицах словаря, карточек, ответов, настроек и транзакций. Инструментальные тесты повторно прошли на v0.1.1.
+- Артефакты и SHA-256 подготовлены для [GitHub Releases](https://github.com/CanisLegatus/CatCo/releases/tag/v0.1.1).
+
+```bash
+zipalign -f -P 16 4 app-release-unsigned.apk aligned.apk
+apksigner sign --ks "$CATCO_RELEASE_KEY" --ks-pass "file:$CATCO_RELEASE_PASSWORD_FILE" \
+  --v4-signing-enabled false --out CatCo-v0.1.1-arm64.apk aligned.apk
+apksigner verify --verbose --print-certs CatCo-v0.1.1-arm64.apk
+zipalign -c -P 16 4 CatCo-v0.1.1-arm64.apk
+apkanalyzer manifest min-sdk CatCo-v0.1.1-arm64.apk
+sha256sum -c SHA256SUMS.txt
+```
+
 ## Дальше
 
 Данные и архитектура готовы к расширению по [дорожной карте](ROADMAP.md). Для следующей итерации требуется решение владельца проекта.

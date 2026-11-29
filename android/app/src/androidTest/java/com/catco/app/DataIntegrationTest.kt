@@ -63,6 +63,10 @@ class DataIntegrationTest {
             assertTrue(correctly.await() && duplicate.await())
             assertEquals(325, player.player().balance())
             assertEquals(4, repository.history.first().size)
+            assertEquals(listOf(time, time), repository.correctAttemptsBetween(time, time + 2 * DAY_MS).first())
+            assertEquals(listOf(time + 2 * DAY_MS), repository.correctAttemptsBetween(
+                time + 2 * DAY_MS, time + 3 * DAY_MS,
+            ).first())
 
             repository.importWords(listOf(pending))
             assertEquals(4, repository.history.first().size)

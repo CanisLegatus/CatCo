@@ -1,51 +1,54 @@
 package com.catco.app.ui
 
+import android.app.Activity
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -53,17 +56,12 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.catco.app.R
-import com.catco.app.data.CoinTransaction
 import com.catco.app.data.PlayerSettings
 import kotlinx.coroutines.delay
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
-private enum class Destination(val label: String) {
-    HOME("Главная"), DICTIONARY("Словарь"), STUDY("Занятия"), PROGRESS("Прогресс"), WORLD("Мир"),
-    SETTINGS("Настройки"),
+private enum class Destination(val label: String, val symbol: Symbol) {
+    HOME("Главная", Symbol.Home), DICTIONARY("Словарь", Symbol.Book), STUDY("Практика", Symbol.Practice),
+    PROGRESS("Прогресс", Symbol.Chart), WORLD("Мир", Symbol.Home), SETTINGS("Настройки", Symbol.Settings),
 }
 
 @Composable
@@ -72,6 +70,7 @@ fun CatCoApp(model: CatCoModel, worldVisible: Boolean, selectWorld: (Boolean) ->
     val backStack by nav.currentBackStackEntryAsState()
     val active = backStack?.destination?.route ?: Destination.HOME.name
     val inWorld = active == Destination.WORLD.name
+    var categoriesVisible by rememberSaveable(active) { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val error = model.error
     LaunchedEffect(error) {
@@ -89,6 +88,13 @@ fun CatCoApp(model: CatCoModel, worldVisible: Boolean, selectWorld: (Boolean) ->
     val correct by repository.correctCount.collectAsStateWithLifecycle(0)
     val settings by repository.settings.collectAsStateWithLifecycle(PlayerSettings())
     val context = LocalContext.current
+    val view = LocalView.current
+    SideEffect {
+        val window = (context as? Activity)?.window
+        if (window != null) {
+            WindowCompat.getInsetsController(window, view).isAppearanceLightNavigationBars = categoriesVisible
+        }
+    }
     val voice = remember { BritishVoice(context) }
     DisposableEffect(voice) { onDispose { voice.close() } }
     val pronounce: ((String) -> Unit)? = if (settings.voice && voice.available) voice::say else null
@@ -101,41 +107,56 @@ fun CatCoApp(model: CatCoModel, worldVisible: Boolean, selectWorld: (Boolean) ->
     }
     val due = cards.count { it.dueAt <= now }
     val balance = transactions.firstOrNull()?.balanceAfter
+    val openStudy = { nav.open(Destination.STUDY) }
+    val goHome: () -> Unit = { nav.popBackStack(Destination.HOME.name, false) }
 
     CatCoTheme {
         Scaffold(
             containerColor = if (inWorld && worldVisible) Color.Transparent else CanvasCream,
+            contentColor = Ink,
             snackbarHost = { SnackbarHost(snackbar) },
             bottomBar = {
-                if (!inWorld) BottomBar(active) { nav.open(it) }
+                if (!categoriesVisible) BottomBar(active) { nav.open(it) }
             },
         ) { padding ->
-            NavHost(
-                navController = nav,
-                startDestination = Destination.HOME.name,
-                enterTransition = { EnterTransition.None },
-                exitTransition = { ExitTransition.None },
-                modifier = Modifier.fillMaxSize().padding(padding),
-            ) {
-                composable(Destination.HOME.name) {
-                    Dashboard(
-                        balance, words.count { it.personal }, words.count { it.school }, due, mastered,
-                        openDictionary = { nav.open(Destination.DICTIONARY) },
-                        openStudy = { nav.open(Destination.STUDY) },
-                        openWorld = { nav.open(Destination.WORLD) },
-                        openSettings = { nav.open(Destination.SETTINGS) },
+            Box(Modifier.fillMaxSize()) {
+                if (active != Destination.HOME.name) {
+                    CornerAccent(
+                        if (active in listOf(Destination.PROGRESS.name, Destination.WORLD.name) || categoriesVisible)
+                            Peach else Lilac,
+                        Modifier.align(Alignment.TopEnd).size(164.dp, 113.dp),
                     )
                 }
-                composable(Destination.DICTIONARY.name) { DictionaryScreen(model, words, pronounce) }
-                composable(Destination.STUDY.name) {
-                    StudyScreen(model, due, words, pronounce, openDictionary = { nav.open(Destination.DICTIONARY) })
-                }
-                composable(Destination.PROGRESS.name) {
-                    ProgressScreen(model, transactions, balance, mastered, correct, due)
-                }
-                composable(Destination.SETTINGS.name) { SettingsScreen(settings, voice.available, model::setVoice) }
-                composable(Destination.WORLD.name) {
-                    WorldScreen(onExit = { nav.popBackStack(Destination.HOME.name, false) })
+                NavHost(
+                    navController = nav,
+                    startDestination = Destination.HOME.name,
+                    enterTransition = { EnterTransition.None },
+                    exitTransition = { ExitTransition.None },
+                    modifier = Modifier.fillMaxSize().padding(padding),
+                ) {
+                    composable(Destination.HOME.name) {
+                        Dashboard(
+                            balance, due, openStudy,
+                            openProgress = { nav.open(Destination.PROGRESS) },
+                            openWorld = { nav.open(Destination.WORLD) },
+                            openSettings = { nav.open(Destination.SETTINGS) },
+                        )
+                    }
+                    composable(Destination.DICTIONARY.name) {
+                        DictionaryScreen(model, words, pronounce, categoriesVisible) { categoriesVisible = it }
+                    }
+                    composable(Destination.STUDY.name) {
+                        StudyScreen(model, due, words, pronounce, categoriesVisible,
+                            showCategories = { categoriesVisible = it },
+                            openDictionary = { nav.open(Destination.DICTIONARY) })
+                    }
+                    composable(Destination.PROGRESS.name) {
+                        ProgressScreen(model, transactions, balance, mastered, correct, due, now)
+                    }
+                    composable(Destination.SETTINGS.name) {
+                        SettingsScreen(settings, voice.available, model::setVoice, goHome)
+                    }
+                    composable(Destination.WORLD.name) { WorldScreen(goHome) }
                 }
             }
         }
@@ -152,22 +173,30 @@ private fun NavHostController.open(destination: Destination) {
 
 @Composable
 private fun BottomBar(active: String, select: (Destination) -> Unit) {
-    Surface(color = Paper, shadowElevation = 8.dp) {
+    val shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Plum, Ink)), shape)
+        .navigationBarsPadding()) {
         Row(
-            Modifier.fillMaxWidth().systemBarsPadding().padding(horizontal = 3.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
+            Modifier.fillMaxWidth().selectableGroup().padding(horizontal = 7.dp, vertical = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Destination.entries.filter { it != Destination.SETTINGS }.forEach { tab ->
-                val selected = active == tab.name
-                Box(
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                        .background(if (selected) Peach else Color.Transparent, RoundedCornerShape(16.dp))
-                        .clickable(onClickLabel = tab.label) { select(tab) },
-                    contentAlignment = Alignment.Center,
+            listOf(Destination.HOME, Destination.DICTIONARY, Destination.STUDY, Destination.PROGRESS).forEach { tab ->
+                val selected = active == tab.name || tab == Destination.HOME &&
+                    active in listOf(Destination.WORLD.name, Destination.SETTINGS.name)
+                val tabShape = RoundedCornerShape(17.dp)
+                val selectedBackground = if (selected) Modifier.background(
+                    Brush.verticalGradient(listOf(Color(0xFFFF8876), Coral, Color(0xFFEC594C))), tabShape,
+                ) else Modifier
+                val tint = if (selected) Ink else Paper
+                Column(
+                    Modifier.weight(1f).heightIn(min = 54.dp).clip(tabShape).then(selectedBackground)
+                        .selectable(selected, role = Role.Tab) { select(tab) }.padding(vertical = 5.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
                 ) {
-                    Text(tab.label, color = if (selected) Plum else Ink,
-                        style = MaterialTheme.typography.labelMedium, maxLines = 1,
-                        overflow = TextOverflow.Ellipsis)
+                    ToyIcon(tab.symbol, null, Modifier.size(23.dp), tint)
+                    Text(tab.label, color = tint, style = MaterialTheme.typography.labelMedium,
+                        textAlign = TextAlign.Center)
                 }
             }
         }
@@ -177,166 +206,87 @@ private fun BottomBar(active: String, select: (Destination) -> Unit) {
 @Composable
 private fun Dashboard(
     balance: Int?,
-    personal: Int,
-    school: Int,
     due: Int,
-    mastered: Int,
-    openDictionary: () -> Unit,
     openStudy: () -> Unit,
+    openProgress: () -> Unit,
     openWorld: () -> Unit,
     openSettings: () -> Unit,
 ) {
-    LazyColumn(contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    LazyColumn(contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(9.dp)) {
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically) {
-                Text("CatCo", style = MaterialTheme.typography.headlineMedium, color = Plum)
-                TextButton(onClick = openSettings) { Text("Настройки") }
-            }
-        }
-        item {
-            Panel(Peach) {
-                Text("Английский каждый день", style = MaterialTheme.typography.headlineLarge)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Выберите слова и начните занятие.", Modifier.weight(1f))
-                    Image(painterResource(R.drawable.mascot), null, Modifier.size(78.dp))
+                    Text(buildAnnotatedString {
+                        append("Cat")
+                        withStyle(SpanStyle(color = Color(0xFFD74946))) { append("Co") }
+                    }, style = MaterialTheme.typography.displayMedium, color = Ink)
+                    ToyIcon(Symbol.Paw, null, Modifier.size(27.dp), Color(0xFFD74946))
                 }
-                Button(openStudy, Modifier.fillMaxWidth()) { Text("Начать занятие") }
+                Row(horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    RaisedTile(Modifier.size(64.dp, 48.dp), radius = 15, onClick = openWorld) {
+                        Text("Мир", Modifier.align(Alignment.Center), style = MaterialTheme.typography.labelLarge)
+                    }
+                    ToyIconButton(Symbol.Settings, "Настройки", openSettings)
+                }
             }
         }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Column(Modifier.weight(1f)) { Metric("К повторению", due.toString(), Sage) }
-                Column(Modifier.weight(1f)) { Metric("Кото-монеты", balance?.let { "$it CC" } ?: "…", Paper) }
+            Box(Modifier.fillMaxWidth().aspectRatio(1.13f)) {
+                Box(Modifier.fillMaxSize().padding(top = 30.dp)
+                    .clip(RoundedCornerShape(topStart = 57.dp, topEnd = 30.dp, bottomEnd = 45.dp, bottomStart = 28.dp))
+                    .background(Brush.linearGradient(listOf(Lilac, Color(0xFFB276D6)))))
+                Art(R.drawable.toy_home, Modifier.fillMaxSize())
             }
         }
         item {
-            Panel {
-                Text("Мои слова", style = MaterialTheme.typography.headlineMedium)
-                Text("В личном словаре: $personal · Школьных: $school · Освоено: $mastered")
-                TextButton(openDictionary) { Text("Открыть словарь") }
-            }
+            Text("Время\nанглийского", color = Ink, style = MaterialTheme.typography.headlineLarge)
         }
+        item { ToyButton("Начать занятие", openStudy, arrow = true) }
         item {
-            Panel(Sage) {
-                Text("Кошачий мир", style = MaterialTheme.typography.headlineMedium)
-                Text("В разработке")
-                TextButton(openWorld) { Text("Открыть мир") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                RaisedTile(Modifier.weight(1.25f), radius = 18, onClick = openStudy) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).padding(horizontal = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
+                        ToyIcon(Symbol.Repeat, null, Modifier.size(20.dp), Plum)
+                        Text("К повторению\n$due", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+                RaisedTile(Modifier.weight(1f), radius = 18, onClick = openProgress) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).padding(horizontal = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)) {
+                        Art(R.drawable.toy_coin, Modifier.size(28.dp))
+                        Text("${balance ?: "…"} CC", style = MaterialTheme.typography.titleMedium)
+                    }
+                }
             }
         }
-    }
-}
-
-@Composable
-private fun Metric(label: String, value: String, color: Color) {
-    Panel(color) {
-        Text(value, style = MaterialTheme.typography.headlineMedium)
-        Text(label, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
 @Composable
 private fun WorldScreen(onExit: () -> Unit) {
-    Box(Modifier.fillMaxSize().padding(26.dp), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.widthIn(max = 380.dp)) {
-            Panel {
-                Text("Кошачий мир", style = MaterialTheme.typography.headlineLarge)
-                Text("В разработке")
-                Button(onExit) { Text("На главную") }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ProgressScreen(
-    model: CatCoModel,
-    transactions: List<CoinTransaction>,
-    balance: Int?,
-    mastered: Int,
-    correct: Int,
-    due: Int,
-) {
-    val history by model.repository.history.collectAsStateWithLifecycle(emptyList())
-    val date = remember { DateTimeFormatter.ofPattern("d MMM, HH:mm", Locale.forLanguageTag("ru"))
-        .withZone(ZoneId.systemDefault()) }
-    LazyColumn(contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { PageTitle("Прогресс") }
+    LazyColumn(contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item { PageTitle("Кошачий мир", onExit) }
         item {
-            Panel(Sage) {
-                Text("${balance ?: "…"} CC", style = MaterialTheme.typography.headlineLarge)
-                Text("Освоено слов: $mastered · К повторению: $due")
-                Text("Правильных ответов: $correct")
-            }
-        }
-        item { Text("Журнал кото-монет", style = MaterialTheme.typography.headlineMedium) }
-        items(transactions, key = { "coin-${it.id}" }) { item ->
-            val label = when (item.reason) {
-                "initial" -> "Стартовый капитал"
-                "mastery" -> "Освоение слова"
-                else -> "Повторение"
-            }
-            Panel {
-                Text("$label   +${item.amount} CC", fontWeight = FontWeight.SemiBold)
-                val word = item.entryId?.substringAfter(':')?.substringBeforeLast(':')
-                Text(listOfNotNull(word, date.format(Instant.ofEpochMilli(item.at)), "Баланс ${item.balanceAfter} CC")
-                    .joinToString(" · "), style = MaterialTheme.typography.bodySmall)
-            }
-        }
-        item { Text("Последние ответы", style = MaterialTheme.typography.headlineMedium) }
-        if (history.isEmpty()) item { Text("История появится после первого задания.") }
-        items(history, key = { "attempt-${it.id}" }) { attempt ->
-            Panel {
-                Text(attempt.entryId.substringAfter(':').substringBeforeLast(':'), fontWeight = FontWeight.SemiBold)
-                Text("${if (attempt.correct) "Верно" else "Ошибка"} · ${attempt.answer}")
-                Text(date.format(Instant.ofEpochMilli(attempt.at)), style = MaterialTheme.typography.bodySmall)
-            }
-        }
-    }
-}
-
-@Composable
-private fun SettingsScreen(settings: PlayerSettings, available: Boolean, toggleVoice: (Boolean) -> Unit) {
-    LazyColumn(contentPadding = ScreenPadding, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        item { PageTitle("Настройки") }
-        item {
-            Panel {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Британское произношение", fontWeight = FontWeight.SemiBold)
-                        Text(if (available) "Доступен офлайн-голос"
-                        else "Установите офлайн-голос English (United Kingdom) в настройках синтеза речи Android.",
-                            style = MaterialTheme.typography.bodyMedium)
-                    }
-                    Switch(settings.voice, toggleVoice)
-                }
+            Box(Modifier.fillMaxWidth().aspectRatio(1.03f)) {
+                Box(Modifier.fillMaxSize().padding(top = 24.dp, bottom = 10.dp)
+                    .clip(RoundedCornerShape(45.dp, 60.dp, 31.dp, 35.dp))
+                    .background(Brush.linearGradient(listOf(Lilac, Color(0xFFC68AE6)))))
+                Art(R.drawable.toy_world, Modifier.fillMaxSize())
             }
         }
         item {
-            Panel {
-                Text("CatCo Genesis · 0.1.0")
-                Text("Словарные материалы — Wiktionary / Kaikki, CC BY-SA 4.0.")
+            RaisedTile(Modifier.fillMaxWidth()) {
+                Text("В разработке", Modifier.fillMaxWidth().padding(14.dp),
+                    style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
             }
         }
+        item { ToyButton("На главную", onExit, arrow = true) }
     }
 }
 
-val ScreenPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp)
-
-@Composable
-fun PageTitle(text: String) {
-    Text(text, color = Ink, style = MaterialTheme.typography.headlineLarge)
-}
-
-@Composable
-fun Panel(color: Color = Paper, body: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = color),
-    ) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
-            content = body)
-    }
-}
+val ScreenPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)

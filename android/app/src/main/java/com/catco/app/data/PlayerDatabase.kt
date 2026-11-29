@@ -103,6 +103,9 @@ interface PlayerDao {
     @Query("SELECT * FROM Attempt ORDER BY at DESC LIMIT 100")
     fun history(): Flow<List<Attempt>>
 
+    @Query("SELECT at FROM Attempt WHERE correct AND at >= :since AND at < :until")
+    fun correctAttemptsBetween(since: Long, until: Long): Flow<List<Long>>
+
     @Query("SELECT count(*) FROM Attempt WHERE correct")
     fun correctCount(): Flow<Int>
 

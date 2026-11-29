@@ -41,6 +41,7 @@ class MainActivity : FragmentActivity(), GodotHost {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        window.isNavigationBarContrastEnforced = false
         val container = FragmentContainerView(this).apply { id = R.id.world_container }
         val compose = ComposeView(this).apply {
             setContent { CatCoApp(model, worldRendered.value, ::showWorld) }

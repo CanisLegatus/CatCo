@@ -1,7 +1,7 @@
 <resources>
     <style name="Theme.CatCo" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:windowBackground">#FBF6EF</item>
+        <item name="android:windowBackground">#FFF1DF</item>
     </style>
     <item type="id" name="world_container"/>
 </resources>
