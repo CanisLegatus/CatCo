@@ -42,14 +42,15 @@ adb shell am instrument -w -r com.catco.app.test/androidx.test.runner.AndroidJUn
 
 ### Релизный APK v0.1.1
 
-- Пакет `com.catco.app`, `versionCode=2`, `minSdk=30`, ARM64. APK подписан локальным ключом CatCo по схеме v3. При проверке встроенный словарь совпал с SHA-256 в отчёте словаря.
+- Пакет `com.catco.app`, `versionCode=2`, `minSdk=30`, ARM64. APK подписан локальным ключом CatCo по схеме v3. SHA-256 сертификатов опубликованного v0.1.0 и нового APK совпадает. При проверке встроенный словарь совпал с SHA-256 в отчёте словаря.
 - На AOSP Android 11 x86_64 установили debug v0.1.1 поверх debug v0.1.0 командой `adb install -r`. До и после запуска сравнили строки Room в таблицах словаря, карточек, ответов, настроек и транзакций. Инструментальные тесты повторно прошли на v0.1.1.
-- Артефакты и SHA-256 подготовлены для [GitHub Releases](https://github.com/CanisLegatus/CatCo/releases/tag/v0.1.1).
+- Подписанный APK, скриншоты и контрольные суммы опубликованы в [GitHub Releases](https://github.com/CanisLegatus/CatCo/releases/tag/v0.1.1). SHA-256 загруженных файлов сверены с локальными. [GitHub Actions для релизного коммита](https://github.com/CanisLegatus/CatCo/actions/runs/46251387380) прошёл.
 
 ```bash
 zipalign -f -P 16 4 app-release-unsigned.apk aligned.apk
 apksigner sign --ks "$CATCO_RELEASE_KEY" --ks-pass "file:$CATCO_RELEASE_PASSWORD_FILE" \
   --v4-signing-enabled false --out CatCo-v0.1.1-arm64.apk aligned.apk
+apksigner verify --print-certs CatCo-v0.1.0-arm64.apk
 apksigner verify --verbose --print-certs CatCo-v0.1.1-arm64.apk
 zipalign -c -P 16 4 CatCo-v0.1.1-arm64.apk
 apkanalyzer manifest min-sdk CatCo-v0.1.1-arm64.apk
